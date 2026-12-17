@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Prisme</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="confirm.css">
+</head>
+<body class="confirm">
+  <div class="confirm-box">
+    <div class="confirm-head">
+      <div class="icon-tile" id="confirmIcon"></div>
+      <div class="confirm-text">
+        <b>Garder cette résolution ?</b>
+        <span id="confirmMode"></span>
+      </div>
+    </div>
+    <div class="confirm-bar"><div class="confirm-fill" id="confirmFill"></div></div>
+    <div class="confirm-foot">
+      <span class="faint" id="confirmCount"></span>
+      <div class="grow"></div>
+      <button class="btn" id="confirmNo">Revenir</button>
+      <button class="btn primary" id="confirmYes">Garder</button>
+    </div>
+  </div>
+  <script src="icons.js"></script>
+  <script src="shared/theme-colors.js"></script>
+  <script src="confirm.js"></script>
+</body>
+</html>

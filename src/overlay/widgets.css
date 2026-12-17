@@ -1,0 +1,131 @@
+/* Widgets HUD : verre sombre net, petits, un seul accent. Les mêmes styles servent dans l'appli. */
+
+.w-root {
+  --w-accent: #8ea8ff;
+  --w-accent-2: #b59cff;
+  --w-opacity: 0.86;
+  position: relative;
+  display: inline-block;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.95);
+  font-size: 13px;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+}
+
+.w-body {
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 60%),
+    rgba(14, 15, 22, var(--w-opacity));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 24px -10px rgba(0, 0, 0, 0.6);
+}
+
+.w-icon { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+.w-handle { display: none; }
+
+/* ---------- performance ---------- */
+
+.perf-ligne { display: flex; align-items: center; gap: 14px; padding: 8px 14px; white-space: nowrap; }
+.perf-ligne .w-metric { display: flex; align-items: center; gap: 6px; }
+.perf-ligne .w-metric-head { display: flex; align-items: center; gap: 5px; color: color-mix(in srgb, var(--w-accent) 70%, white); }
+.perf-ligne .w-label { display: none; }
+.perf-ligne .w-value { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 38px; }
+.perf-ligne .w-graph { width: 90px; height: 22px; }
+
+.perf-carte { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; width: 210px; }
+.perf-carte .w-metric { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 5px; }
+.perf-carte .w-metric-head { display: flex; align-items: center; gap: 7px; color: rgba(255, 255, 255, 0.62); font-size: 12px; }
+.perf-carte .w-metric-head .w-icon { color: color-mix(in srgb, var(--w-accent) 70%, white); }
+.perf-carte .w-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.perf-carte .w-bar { grid-column: 1 / -1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.perf-carte .w-bar-fill { height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--w-accent), var(--w-accent-2)); transition: width 0.4s ease; }
+.perf-carte .w-graph { width: 100%; height: 34px; }
+.w-empty { padding: 4px 2px; color: rgba(255, 255, 255, 0.5); font-size: 12px; }
+
+/* ---------- musique ---------- */
+
+.w-music .w-body { width: 300px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.m-top { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.m-cover { width: 46px; height: 46px; flex: none; border-radius: 9px; overflow: hidden; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); color: color-mix(in srgb, var(--w-accent) 70%, white); }
+.m-cover img { width: 100%; height: 100%; object-fit: cover; }
+.m-cover .w-icon { width: 20px; height: 20px; }
+.m-text { min-width: 0; flex: 1; }
+.m-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-artist { color: rgba(255, 255, 255, 0.6); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-bar { height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.m-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--w-accent), var(--w-accent-2)); }
+.m-times { display: flex; justify-content: space-between; color: rgba(255, 255, 255, 0.45); font-size: 10.5px; font-variant-numeric: tabular-nums; margin-top: -4px; }
+.m-lyrics { padding-top: 2px; min-height: 40px; }
+.m-line { font-weight: 600; font-size: 13.5px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-line.in { animation: lyric-in 0.28s ease; }
+.m-next { color: rgba(255, 255, 255, 0.42); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-music.idle .m-bar, .w-music.idle .m-times { display: none; }
+
+@keyframes lyric-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- entrées ---------- */
+
+.keys-keyboard { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; }
+.k-wasd { display: grid; grid-template-columns: repeat(3, 40px); gap: 5px; }
+.k-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; max-width: 220px; }
+.k-cap {
+  height: 40px;
+  min-width: 40px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 600;
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: background 0.08s ease, color 0.08s ease, box-shadow 0.08s ease, transform 0.08s ease;
+}
+.k-cap.k-wide { min-width: 125px; }
+.k-cap.k-mouse { font-size: 11.5px; }
+.k-cap.down {
+  background: color-mix(in srgb, var(--w-accent) 34%, rgba(255, 255, 255, 0.06));
+  color: #fff;
+  box-shadow: 0 0 14px -2px color-mix(in srgb, var(--w-accent) 75%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--w-accent) 70%, transparent);
+  transform: translateY(1px);
+}
+.k-gap { visibility: hidden; }
+
+.keys-pad { padding: 10px 12px; width: 244px; position: relative; }
+.pad { width: 220px; height: 132px; display: block; }
+.p-body { fill: rgba(255, 255, 255, 0.05); stroke: rgba(255, 255, 255, 0.14); stroke-width: 1.2; }
+.p-btn, .p-trig { fill: rgba(255, 255, 255, 0.12); transition: fill 0.08s ease; }
+.p-btn.down, .p-trig.down { fill: var(--w-accent); }
+.p-trig-fill { fill: var(--w-accent); }
+.p-stick-ring { fill: rgba(0, 0, 0, 0.25); stroke: rgba(255, 255, 255, 0.12); }
+.p-stick { fill: rgba(255, 255, 255, 0.55); }
+.p-txt { fill: rgba(0, 0, 0, 0.55); font-size: 8px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.pad-off { display: none; position: absolute; inset: 0; place-items: center; color: rgba(255, 255, 255, 0.6); font-size: 12px; background: rgba(14, 15, 22, 0.55); border-radius: 14px; }
+.keys-pad.disconnected .pad-off { display: grid; }
+.keys-pad.disconnected .pad { opacity: 0.35; }
+
+/* ---------- déplacement (mode édition) ---------- */
+
+body.editing .w-root { -webkit-app-region: drag; cursor: move; }
+body.editing .w-body { box-shadow: 0 0 0 2px color-mix(in srgb, var(--w-accent) 80%, transparent), 0 0 24px -4px color-mix(in srgb, var(--w-accent) 60%, transparent); }
+body.editing .w-handle {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--w-accent);
+  color: #0b0b12;
+  -webkit-app-region: no-drag;
+  cursor: nwse-resize;
+}

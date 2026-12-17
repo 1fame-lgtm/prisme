@@ -1,0 +1,70 @@
+{
+  "name": "prisme",
+  "productName": "Prisme",
+  "version": "1.1.0",
+  "description": "Couleurs d'écran, résolution étirée, viseur, HUD et optimiseur pour tes jeux, dans une seule appli Windows.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/selftest.js",
+    "smoke": "electron . --smoke",
+    "shots": "python -I scripts/shots.py",
+    "icons": "python -I scripts/make_icons.py",
+    "dist": "electron-builder --win nsis",
+    "vendor": "esbuild scripts/three-entry.js --bundle --minify --format=iife --global-name=THREE --legal-comments=inline --outfile=src/vendor/three.js"
+  },
+  "license": "MIT",
+  "author": "1fame-lgtm",
+  "repository": "github:1fame-lgtm/prisme",
+  "devDependencies": {
+    "electron": "^45.3.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2",
+    "koffi": "^3.3.8"
+  },
+  "build": {
+    "appId": "com.prisme.app",
+    "productName": "Prisme",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "preload-overlay.js",
+      "lib/**",
+      "src/**",
+      "build/icon.png",
+      "build/tray.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@koromix/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowElevation": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "artifactName": "Prisme-Setup.exe",
+      "uninstallDisplayName": "Prisme"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "1fame-lgtm",
+      "repo": "prisme"
+    }
+  }
+}

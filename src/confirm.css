@@ -1,0 +1,14 @@
+/* Petite fenêtre « Garder cette résolution ? » : sans réponse, l'écran revient tout seul. */
+
+body.confirm { background: rgba(12, 13, 20, 0.72); -webkit-app-region: drag; }
+.confirm button { -webkit-app-region: no-drag; }
+
+.confirm-box { display: flex; flex-direction: column; gap: var(--s4); height: 100%; padding: var(--s5); }
+.confirm-head { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.confirm-head .icon-tile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; color: color-mix(in srgb, var(--accent) 70%, white); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.confirm-text { min-width: 0; }
+.confirm-text b { display: block; font-size: 15px; font-weight: 600; }
+.confirm-text span { display: block; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.confirm-bar { height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.confirm-fill { height: 100%; width: 100%; border-radius: 4px; background: var(--accent-grad); transform-origin: left; }
+.confirm-foot { display: flex; align-items: center; gap: var(--s2); margin-top: auto; }

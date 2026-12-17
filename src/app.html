@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr" data-theme="verre">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:">
+  <title>Prisme</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="overlay/widgets.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <canvas id="bgCanvas"></canvas>
+    <div class="backdrop-image"></div>
+    <div class="backdrop-dim"></div>
+  </div>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="traffic">
+        <button class="light" id="winClose" title="Fermer (Prisme reste dans la zone de notification)" aria-label="Fermer">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg>
+        </button>
+        <button class="light" id="winMin" title="Réduire" aria-label="Réduire">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6"/></svg>
+        </button>
+        <button class="light" id="winMax" title="Agrandir" aria-label="Agrandir">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 6h5M6 3.5v5"/></svg>
+        </button>
+      </div>
+
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 30 30" aria-hidden="true">
+          <defs>
+            <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" style="stop-color: var(--accent)"/><stop offset="1" style="stop-color: var(--accent-2)"/>
+            </linearGradient>
+          </defs>
+          <rect width="30" height="30" rx="9" fill="url(#logoGrad)"/>
+          <path d="M15 7.2l7.4 13.2H7.6z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/>
+          <path d="M4 15.9L10.75 14.75M18.9 14.2L25.8 11.7M19.6 15.4L26.2 15.9M20.3 16.6L25.4 19.5" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity="0.9"/>
+        </svg>
+        <span class="brand-name">Prisme</span>
+        <span class="brand-version" id="version"></span>
+      </div>
+
+      <div class="nav-label">Écran</div>
+      <nav class="nav" id="navJeu"></nav>
+      <div class="nav-label">Performances</div>
+      <nav class="nav" id="navPerf"></nav>
+
+      <div class="grow"></div>
+
+      <nav class="nav" id="navBas"></nav>
+      <div class="status-card">
+        <div class="eyebrow"><span class="faint">Couleurs</span><span class="tag" id="statusTag">OFF</span></div>
+        <div class="status-title" id="statusTitle"></div>
+        <div class="status-sub" id="statusSub"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar"></div>
+      <div class="pages" id="pages"></div>
+    </main>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+
+  <script src="icons.js"></script>
+  <script src="shared/presets.js"></script>
+  <script src="shared/color-math.js"></script>
+  <script src="shared/crosshair.js"></script>
+  <script src="shared/theme-colors.js"></script>
+  <script src="shared/keys.js"></script>
+  <script src="shared/pad-buttons.js"></script>
+  <script src="vendor/three.js"></script>
+  <script src="pad3d.js"></script>
+  <script src="overlay/widgets.js"></script>
+  <script src="backgrounds.js"></script>
+  <script src="scene.js"></script>
+  <script src="app.js"></script>
+  <script src="pages/couleurs.js"></script>
+  <script src="pages/resolution.js"></script>
+  <script src="pages/viseur.js"></script>
+  <script src="pages/hud.js"></script>
+  <script src="pages/jeux.js"></script>
+  <script src="pages/manette.js"></script>
+  <script src="pages/boost.js"></script>
+  <script src="pages/optimiseur.js"></script>
+  <script src="pages/theme.js"></script>
+  <script src="pages/reglages.js"></script>
+</body>
+</html>

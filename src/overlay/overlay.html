@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Prisme</title>
+  <link rel="stylesheet" href="widgets.css">
+  <style>
+    html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
+    #wrap { display: inline-block; padding: 8px; }
+    #crosshair { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="wrap"></div>
+  <script src="../shared/presets.js"></script>
+  <script src="../shared/crosshair.js"></script>
+  <script src="../shared/theme-colors.js"></script>
+  <script src="widgets.js"></script>
+  <script src="overlay.js"></script>
+</body>
+</html>
