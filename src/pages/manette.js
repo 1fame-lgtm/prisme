@@ -12,6 +12,9 @@
   const TRAIL = 24;
   const DRIFT_LIMIT = 0.25;
   const AXIS_SNAP_DEG = 8; // à moins de 8° d'un axe : flip droit voulu, pas compté comme diagonale ratée
+  const DIAGONAL_TOLERANCE_DEG = 15; // flip penché de 30° à 60° : vu comme une diagonale
+  const DODGE_AXIS_MIN = 0.1; // le jeu met à zéro une part de la direction du flip sous 0,1
+  const EIGHTH_DEG = 22.5; // moitié d'un des 8 secteurs de direction
   const HIDHIDE_URL = 'https://github.com/nefarius/HidHide/releases';
   const XBOX_APP_URL = 'https://apps.microsoft.com/detail/9nblggh30xj3';
 
@@ -232,23 +235,28 @@
 
   // ---------- testeur de flips ----------
 
+  // Règle du jeu (code de RocketSim) : |x| + |y| sous la zone morte d'esquive = double saut, pas de flip.
+  // Sinon le flip part dans la direction du stick (ramenée à 1), une part sous 0,1 mise à zéro.
   function classify(press) {
     const x = axis(press.lx);
     const y = -axis(press.ly);
-    const dz = deadzone();
-    const ax = Math.abs(x) >= dz ? Math.sign(x) : 0;
-    const ay = Math.abs(y) >= dz ? Math.sign(y) : 0;
     const angle = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
     const toAxis = Math.min(...[0, 90, 180, 270, 360].map((a) => Math.abs(angle - a)));
     const radius = Math.hypot(x, y);
-    let seen;
-    if (!ax && !ay) seen = 'sur place';
-    else if (ax && ay) seen = `${ay > 0 ? 'avant' : 'arrière'}-${ax > 0 ? 'droite' : 'gauche'}`;
-    else if (ay) seen = ay > 0 ? 'avant' : 'arrière';
-    else seen = ax > 0 ? 'côté droit' : 'côté gauche';
     const aimedDiagonal = radius > 0.6 && toAxis > AXIS_SNAP_DEG;
     const quadrant = `${y >= 0 ? 'avant' : 'arrière'}-${x >= 0 ? 'droite' : 'gauche'}`;
-    return { x, y, angle, radius, seen, diagonal: Boolean(ax && ay), aimedDiagonal, quadrant };
+    const base = { x, y, angle, radius, aimedDiagonal, quadrant };
+    if (Math.abs(x) + Math.abs(y) < deadzone()) return { ...base, flip: false, diagonal: false, seen: 'double saut' };
+    const dx = Math.abs(x / radius) < DODGE_AXIS_MIN ? 0 : x / radius;
+    const dy = Math.abs(y / radius) < DODGE_AXIS_MIN ? 0 : y / radius;
+    const lean = Math.atan2(Math.abs(dx), Math.abs(dy)) * 180 / Math.PI; // 0 = droit devant ou derrière, 45 = diagonale, 90 = côté
+    const front = dy >= 0 ? 'avant' : 'arrière';
+    const side = dx >= 0 ? 'droite' : 'gauche';
+    let seen;
+    if (lean < EIGHTH_DEG) seen = front;
+    else if (lean > 90 - EIGHTH_DEG) seen = `côté ${side === 'droite' ? 'droit' : 'gauche'}`;
+    else seen = `${front}-${side}`;
+    return { ...base, flip: true, seen, lean, front, side, diagonal: Math.abs(lean - 45) <= DIAGONAL_TOLERANCE_DEG };
   }
 
   function onPress(press) {
@@ -282,15 +290,15 @@
     if (!last) {
       flipInfo.replaceChildren(h('b', { text: 'Fais un flip manette en main' }), h('span', { class: 'faint', text: 'Saut, puis saut + direction. Le point montre où était ton stick au 2e saut.' }));
     } else {
-      const dz = deadzone();
       const angle = Math.round(last.angle);
       let detail;
-      if (last.diagonal) detail = `Diagonale prise en compte (stick à ${angle}°).`;
+      if (!last.flip) detail = `Stick pas assez poussé : ${fmt(Math.abs(last.x) + Math.abs(last.y))} pour ${fmt(deadzone())} demandés.`;
+      else if (last.diagonal) detail = `Diagonale réussie, penchée de ${Math.round(last.lean)}° (stick à ${angle}°).`;
       else if (last.aimedDiagonal) {
-        const weak = Math.abs(last.x) < dz ? `gauche/droite ${fmt(Math.abs(last.x))}` : `avant/arrière ${fmt(Math.abs(last.y))}`;
-        detail = `Visé en diagonale mais vu comme flip ${last.seen} : ${weak}, il faut ${fmt(dz)}.`;
+        const fix = last.lean < 45 ? `plus à ${last.side}` : `plus vers l'${last.front}`;
+        detail = `Penché de ${Math.round(last.lean)}°, une diagonale c'est 45°. Pousse ${fix} avant le 2e saut.`;
       } else detail = `Stick à ${angle}°.`;
-      flipInfo.replaceChildren(h('b', { text: `Flip ${last.seen}` }), h('span', { class: 'faint', text: detail }));
+      flipInfo.replaceChildren(h('b', { text: last.flip ? `Flip ${last.seen}` : 'Double saut' }), h('span', { class: 'faint', text: detail }));
     }
     const quadrants = ['avant-gauche', 'avant-droite', 'arrière-gauche', 'arrière-droite'];
     flipStats.replaceChildren(...quadrants.map((q) => {
@@ -320,10 +328,29 @@
     const accent = css.getPropertyValue('--accent').trim() || '#7c8cff';
     const warn = css.getPropertyValue('--warn').trim() || '#ffc06b';
     const dz = deadzone();
-    // bandes où le jeu ignore une direction
+    // secteurs où le flip part en diagonale
+    g.fillStyle = accent;
+    g.globalAlpha = 0.1;
+    for (const d of [45, 135, 225, 315]) {
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.arc(cx, cy, r, -(d + DIAGONAL_TOLERANCE_DEG) * Math.PI / 180, -(d - DIAGONAL_TOLERANCE_DEG) * Math.PI / 180);
+      g.closePath();
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    // losange |x| + |y| sous la zone morte d'esquive : double saut au lieu d'un flip
+    const diamond = () => {
+      g.beginPath();
+      g.moveTo(cx, cy - dz * r);
+      g.lineTo(cx + dz * r, cy);
+      g.lineTo(cx, cy + dz * r);
+      g.lineTo(cx - dz * r, cy);
+      g.closePath();
+    };
     g.fillStyle = 'rgba(255, 192, 107, 0.10)';
-    g.fillRect(cx - dz * r, cy - r, dz * r * 2, r * 2);
-    g.fillRect(cx - r, cy - dz * r, r * 2, dz * r * 2);
+    diamond();
+    g.fill();
     g.strokeStyle = 'rgba(255,255,255,0.16)';
     g.lineWidth = 1;
     g.beginPath();
@@ -335,7 +362,8 @@
     g.stroke();
     g.strokeStyle = 'rgba(255, 192, 107, 0.45)';
     g.setLineDash([3, 4]);
-    g.strokeRect(cx - dz * r, cy - dz * r, dz * r * 2, dz * r * 2);
+    diamond();
+    g.stroke();
     g.setLineDash([]);
     // trace du stick gauche
     g.strokeStyle = 'rgba(255,255,255,0.25)';
@@ -441,7 +469,7 @@
     flipInfo = h('div', { class: 'flip-info' });
     flipStats = h('div', { class: 'chips' });
     dzSlider = UI.slider({
-      name: 'Zone morte d\'esquive', note: 'la même que dans le jeu', min: 0.1, max: 0.9, step: 0.05, value: deadzone(), format: fmt,
+      name: 'Zone morte d\'esquive', note: 'comme dans le jeu : en dessous, double saut', min: 0.1, max: 0.9, step: 0.05, value: deadzone(), format: fmt,
       onInput: (v) => { localStorage.setItem('flipDeadzone', String(v)); flips = flips.map((f) => ({ ...f, ...classify(f) })); paintFlipText(); drawFlips(); },
     });
     jumpSelect = UI.select(['cross', 'circle', 'square', 'triangle', 'l1', 'r1'].map((id) => ({ value: id, label: PadButtons.label(id) })), jumpId(), (v) => { localStorage.setItem('flipJump', v); });

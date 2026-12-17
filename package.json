@@ -1,7 +1,7 @@
 {
   "name": "prisme",
   "productName": "Prisme",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Couleurs d'écran, résolution étirée, viseur, HUD et optimiseur pour tes jeux, dans une seule appli Windows.",
   "main": "main.js",
   "private": true,
