@@ -829,7 +829,77 @@
     },
   };
 
-  const SCENES = { soie, eclipse, nebuleuse, lagune, onyx, brume, hiver, halloween };
+  // Liquid Glass : de grandes couleurs vives qui coulent lentement, traversées de rubans brillants aux
+  // bords nets. Le verre a besoin de détails derrière lui : c'est en tordant ces rubans qu'on le voit.
+  const LIQUID_BLOBS = ['#2f6bff', '#8a3ffc', '#ff4fa3', '#ff9f43', '#22d3ee', '#6d5bff'];
+  const LIQUID_RIBBONS = [['#7cc4ff', '#c59bff'], ['#ff8fc7', '#ffb86b'], ['#5ef2e0', '#6d8bff'], ['#c59bff', '#ff8fc7']];
+
+  const liquide = {
+    scale: 0.5,
+    fps: 24,
+    setup: () => {
+      const rand = rng(2026);
+      return {
+        blobs: LIQUID_BLOBS.map((color, i) => ({ color, x: 0.15 + rand() * 0.7, y: 0.15 + rand() * 0.7, r: 0.34 + rand() * 0.22, sx: 0.05 + rand() * 0.07, sy: 0.04 + rand() * 0.06, ph: i * 1.7 + rand() })),
+        sparks: Array.from({ length: 70 }, () => ({ x: rand(), y: rand(), r: 0.6 + rand() * 1.4, sp: 0.4 + rand() * 1.6, ph: rand() * Math.PI * 2 })),
+      };
+    },
+    frame(ctx, w, hgt, t, s) {
+      ctx.fillStyle = linear(ctx, 0, 0, w, hgt, [[0, '#060a24'], [0.5, '#0b0626'], [1, '#12051c']]);
+      ctx.fillRect(0, 0, w, hgt);
+      const big = Math.max(w, hgt);
+      ctx.globalCompositeOperation = 'lighter';
+      for (const b of s.blobs) {
+        const x = w * (b.x + Math.sin(t * b.sx * 2 + b.ph) * 0.2);
+        const y = hgt * (b.y + Math.cos(t * b.sy * 2 + b.ph * 1.3) * 0.22);
+        glow(ctx, x, y, big * b.r, b.color, 0.42);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      // rubans : une bande ondulée pleine, avec un liseré clair sur le dessus
+      LIQUID_RIBBONS.forEach(([a, b], i) => {
+        const base = hgt * (0.18 + i * 0.22);
+        const amp = hgt * (0.07 + 0.02 * i);
+        const thick = hgt * (0.05 + 0.015 * Math.sin(t * 0.4 + i));
+        const edge = (u) => base + Math.sin(u * 5.2 + t * (0.22 + i * 0.05) + i * 2.1) * amp + Math.sin(u * 11 - t * 0.31 + i) * amp * 0.25;
+        const steps = 48;
+        ctx.beginPath();
+        for (let k = 0; k <= steps; k++) {
+          const u = k / steps;
+          if (k) ctx.lineTo(u * w, edge(u));
+          else ctx.moveTo(0, edge(0));
+        }
+        for (let k = steps; k >= 0; k--) {
+          const u = k / steps;
+          ctx.lineTo(u * w, edge(u) + thick * (0.6 + 0.4 * Math.sin(u * 3 + t * 0.5 + i)));
+        }
+        ctx.closePath();
+        ctx.fillStyle = linear(ctx, 0, 0, w, 0, [[0, rgba(a, 0.55)], [0.5, rgba(b, 0.75)], [1, rgba(a, 0.5)]]);
+        ctx.fill();
+        ctx.beginPath();
+        for (let k = 0; k <= steps; k++) {
+          const u = k / steps;
+          if (k) ctx.lineTo(u * w, edge(u));
+          else ctx.moveTo(0, edge(0));
+        }
+        ctx.strokeStyle = rgba('#ffffff', 0.65);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      });
+      // petites étincelles
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p of s.sparks) {
+        ctx.globalAlpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * p.sp + p.ph));
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x * w, p.y * hgt, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    },
+  };
+
+  const SCENES = { liquide, soie, eclipse, nebuleuse, lagune, onyx, brume, hiver, halloween };
 
   // ---------- lecture ----------
 
@@ -863,7 +933,7 @@
     const tick = (now) => {
       if (stopped || paused) return;
       raf = requestAnimationFrame(tick);
-      if (now - last < 1000 / FPS - 2) return;
+      if (now - last < 1000 / (scene.fps ?? FPS) - 2) return;
       last = now;
       draw((now - t0) / 1000);
     };

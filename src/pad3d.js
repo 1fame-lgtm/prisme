@@ -608,6 +608,21 @@
       this.#render(performance.now());
     }
 
+    /** Rend tout : mémoire de la carte graphique, textures, modèle et canvas. */
+    dispose() {
+      this.running = false;
+      this.resizeObserver.disconnect();
+      this.scene.traverse((o) => {
+        o.geometry?.dispose();
+        if (o.material) for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); }
+      });
+      this.scene.environment?.dispose();
+      this.renderer.dispose();
+      this.renderer.forceContextLoss();
+      this.canvas.remove();
+      this.tip.remove();
+    }
+
     start() {
       if (this.running) return;
       this.running = true;

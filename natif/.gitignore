@@ -1,0 +1,6 @@
+# Copiés ou produits par build.ps1
+ui/
+assets/
+dist/
+installer/payload/
+*.syso

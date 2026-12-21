@@ -5,7 +5,6 @@
 
 (function () {
   const RESOLUTIONS = [[1440, 1080], [1280, 960], [1280, 1024], [1024, 768], [1600, 1200], [1680, 1050], [1440, 900], [1280, 800], [1600, 900], [1280, 720]];
-  const icons = new Map();
 
   let head;
   let listBox;
@@ -17,8 +16,7 @@
       img.replaceWith(h('span', { html: Icons.svg('jeux', 'icon sm'), style: { display: 'grid' } }));
       return;
     }
-    if (!icons.has(exe)) icons.set(exe, App.api.fileIcon(exe).then((r) => (r.ok ? r.value : null)));
-    const url = await icons.get(exe);
+    const url = await appIcon(exe);
     if (url) img.src = url;
     else img.replaceWith(h('span', { html: Icons.svg('jeux', 'icon sm'), style: { display: 'grid' } }));
   }
@@ -71,7 +69,7 @@
   async function addRunning(button) {
     const result = await call('gamesRunning');
     if (!result.ok) return;
-    const imgs = await Promise.all(result.value.map((p) => App.api.fileIcon(p.exe).then((r) => (r.ok ? r.value : null))));
+    const imgs = await Promise.all(result.value.map((p) => appIcon(p.exe)));
     popover(button, result.value.map((p, i) => ({
       label: p.name,
       tag: p.known ? 'déjà là' : null,

@@ -61,12 +61,61 @@
 
   // ---------- 3D ----------
 
+  // La 3D (three.js, 600 Ko) ne se charge qu'à la première ouverture de la page Manette, et toute sa
+  // mémoire (carte graphique comprise) est rendue 20 s après avoir quitté la page.
+  const RELEASE_3D_MS = 20000;
+  let loading3d = null;
+  let release3dTimer = 0;
+
+  function load3d() {
+    if (window.Pad3D) return Promise.resolve();
+    loading3d ??= ['vendor/three.js', 'pad3d.js'].reduce((ready, src) => ready.then(() => new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error(`${src} introuvable`));
+      document.head.append(script);
+    })), Promise.resolve());
+    return loading3d;
+  }
+
+  async function show3d() {
+    clearTimeout(release3dTimer);
+    if (pad3d) {
+      pad3d.resize();
+      pad3d.start();
+      return;
+    }
+    try {
+      await load3d();
+    } catch (error) {
+      console.error(error);
+      loading3d = null;
+      return;
+    }
+    if (!visible || pad3d) return;
+    mount3d();
+    if (!pad3d) return;
+    update(App.state); // disposition, touches coupées, palettes et couleur
+    pad3d.setSelected(selected);
+    pad3d.setLearning(learning);
+    pad3d.setView(currentView);
+    pad3d.resize();
+    if (!document.hidden) pad3d.start();
+  }
+
+  function release3d() {
+    if (visible) return;
+    pad3d?.dispose();
+    pad3d = null;
+  }
+
   function mount3d() {
     try {
       pad3d = new Pad3D(stageBox);
     } catch (error) {
       console.error(error);
-      stageBox.append(h('div', { class: 'empty', text: 'La 3D ne marche pas sur ce PC (pilote graphique). Le reste de la page fonctionne.' }));
+      if (!stageBox.querySelector('.empty')) stageBox.append(h('div', { class: 'empty', text: 'La 3D ne marche pas sur ce PC (pilote graphique). Le reste de la page fonctionne.' }));
       return;
     }
     pad3d.onPick = (id) => select(id);
@@ -451,7 +500,6 @@
     stageBox.append(
       h('div', { class: 'pad-overlay top' }, chip),
       h('div', { class: 'pad-overlay bottom' }, viewSeg, h('span', { class: 'pad-hint', text: 'Glisse pour tourner · double-clic pour recentrer' })));
-    mount3d();
 
     selBox = h('div', { class: 'sel-box' });
     filterSwitch = UI.switch({ on: false, big: true, onChange: (on) => call('padFilter', on) });
@@ -531,14 +579,14 @@
     visible = true;
     shownCounters = null;
     call('padWatch', true);
-    pad3d?.resize();
-    pad3d?.start();
+    show3d();
     drawFlips();
   }
 
   function onHide() {
     visible = false;
     pad3d?.stop();
+    release3dTimer = setTimeout(release3d, RELEASE_3D_MS);
     call('padWatch', false);
   }
 

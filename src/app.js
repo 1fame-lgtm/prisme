@@ -84,6 +84,15 @@ async function call(name, ...args) {
 
 const save = (patch) => call('set', patch);
 
+// Icône d'une appli, demandée une seule fois par fenêtre.
+const iconRequests = new Map();
+function appIcon(exe) {
+  if (!exe) return Promise.resolve(null);
+  const key = exe.toLowerCase();
+  if (!iconRequests.has(key)) iconRequests.set(key, App.api.fileIcon(exe).then((r) => (r.ok ? r.value : null), () => null));
+  return iconRequests.get(key);
+}
+
 // ---------- composants ----------
 
 const UI = {};
@@ -277,6 +286,7 @@ function applyTheme(theme, wallpaperUrl) {
     backdropMounted = key;
     Backgrounds.mount(document.getElementById('bgCanvas'), theme.id, { motion: theme.motion });
   }
+  Liquid.setTheme(theme.id);
 }
 
 // ---------- navigation ----------
@@ -294,6 +304,7 @@ function showPage(id) {
   for (const item of document.querySelectorAll('.nav-item')) item.classList.toggle('active', item.dataset.page === id);
   for (const page of document.querySelectorAll('.page')) page.classList.toggle('active', page.dataset.page === id);
   App.pages[id].onShow?.();
+  Liquid.pageChanged();
 }
 
 function buildNav() {

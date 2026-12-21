@@ -202,8 +202,13 @@
     reload();
   }
 
+  // Redessinée seulement si la liste ou les alertes changent (pas à chaque nouvel état reçu).
+  let startupKey = '';
   function paintStartup() {
     const alerts = App.state.shield;
+    const key = JSON.stringify([alerts.map((a) => a.key), list?.startup.map((a) => [a.key, a.name, a.enabled, a.editable])]);
+    if (key === startupKey) return;
+    startupKey = key;
     shieldBox.replaceChildren(...alerts.map((a) => h('div', { class: 'shield-alert' },
       h('span', { html: Icons.svg('shield', 'icon sm') }),
       h('div', { class: 'label' }, h('b', { text: a.name }), h('span', { class: 'faint', text: 's\'est ajouté au démarrage de Windows' })),
@@ -214,8 +219,8 @@
     const apps = list.startup;
     startupBox.replaceChildren(...(apps.length ? apps.map((a) => {
       const img = h('img', { alt: '' });
-      App.api.fileIcon(a.exe).then((r) => {
-        if (r.ok && r.value) img.src = r.value;
+      appIcon(a.exe).then((url) => {
+        if (url) img.src = url;
         else img.replaceWith(h('span', { html: Icons.svg('power', 'icon sm'), style: { display: 'grid' } }));
       });
       const sw = UI.switch({ on: a.enabled, title: a.editable ? 'Lancer au démarrage de Windows' : 'Lancé pour tout le PC (droits admin)', onChange: async (on) => { await call('startupSet', a.key, on); reload(); } });

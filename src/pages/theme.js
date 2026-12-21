@@ -5,7 +5,7 @@
 
 (function () {
   const THEMES = [
-    { group: 'Classiques', items: [['verre', 'Verre'], ['aurore', 'Aurore'], ['ocean', 'Océan'], ['braise', 'Braise'], ['graphite', 'Graphite']] },
+    { group: 'Classiques', items: [['liquide', 'Liquid Glass'], ['verre', 'Verre'], ['aurore', 'Aurore'], ['ocean', 'Océan'], ['braise', 'Braise'], ['graphite', 'Graphite']] },
     { group: 'Animés', items: [['soie', 'Soie'], ['eclipse', 'Éclipse'], ['nebuleuse', 'Nébuleuse'], ['lagune', 'Lagune'], ['onyx', 'Onyx'], ['brume', 'Brume']] },
     { group: 'Saisons', items: [['hiver', 'Hiver de Noël'], ['halloween', 'Halloween']] },
   ];

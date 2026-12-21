@@ -4,6 +4,7 @@
 
 (function (root) {
   const THEME_ACCENTS = {
+    liquide: ['#7cc4ff', '#c59bff'],
     verre: ['#8ea8ff', '#b59cff'],
     aurore: ['#a08cff', '#5fd6d0'],
     ocean: ['#4fc3f7', '#5b8cff'],
