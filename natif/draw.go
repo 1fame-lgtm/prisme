@@ -390,7 +390,9 @@ func (p *painter) mask(polys []poly, r image.Rectangle, raw bool) *image.Alpha {
 		}
 		rast.ClosePath()
 	}
-	rast.Draw(m, m.Bounds().Sub(r.Min), image.Opaque, image.Point{})
+	// Le rasteriseur écrit en coordonnées locales : même mémoire, origine à 0 (m garde r pour DrawMask).
+	local := &image.Alpha{Pix: m.Pix, Stride: m.Stride, Rect: image.Rect(0, 0, r.Dx(), r.Dy())}
+	rast.Draw(local, local.Bounds(), image.Opaque, image.Point{})
 	return m
 }
 

@@ -69,6 +69,7 @@
     const { box, widget } = previewBox(widgetFactory);
     const common = commonControls(kind);
     const el = UI.card(title, { icon: iconName, hint, actions: [toggle] }, box, options.el, h('div', { class: 'divider' }), common.el, options.note ?? null);
+    el.dataset.card = kind;
     cards[kind] = { toggle, widget, common, options, el };
     return el;
   }
@@ -187,14 +188,23 @@
     const mode = UI.seg([{ value: 'clavier', label: 'Clavier et souris' }, { value: 'manette', label: 'Manette' }], 'clavier', (v) => saveHud('keys', { mode: v }), { full: true });
     keyChips = h('div', { class: 'chips' });
     const keyBlock = h('div', {}, h('div', { class: 'section-label', text: 'Touches affichées' }), keyChips);
-    const padNote = h('p', { class: 'note', text: 'Manettes Xbox, et PlayStation passées par Steam ou DS4Windows. Les gâchettes et les sticks bougent en direct.' });
+    const style = UI.seg([{ value: 'auto', label: 'Auto' }, { value: 'ps', label: 'PS' }, { value: 'xbox', label: 'Xbox' }], 'auto', (v) => saveHud('keys', { style: v }), { full: true });
+    const obs = UI.switch({ onChange: (on) => saveHud('keys', { capture: on }) });
+    const cloaked = UI.row('Cachée par HidHide', 'Prisme ne voit pas ta manette', UI.button('Autoriser', { kind: 'primary', small: true, onClick: () => call('padAllowHidhide') }));
+    const padBlock = h('div', { class: 'pad-opts' }, cloaked,
+      h('div', { class: 'section-label', text: 'Dessin' }), style,
+      UI.row('Fenêtre pour OBS', 'Fond vert, elle peut rester derrière le jeu', obs),
+      h('p', { class: 'note', text: 'Xbox, DualShock 4 et DualSense. Pour tes clips : Medal et OBS en capture de jeu n\'enregistrent que le jeu. Dans Medal, passe en capture d\'écran. Dans OBS, ajoute une capture de fenêtre « Prisme · Manette (capture) » et un filtre d\'incrustation vert.' }));
     let lastKeys = '';
     return {
-      el: h('div', {}, mode, keyBlock, padNote),
+      el: h('div', {}, mode, keyBlock, padBlock),
       update(cfg) {
         mode.set(cfg.mode);
         keyBlock.hidden = cfg.mode !== 'clavier';
-        padNote.hidden = cfg.mode !== 'manette';
+        padBlock.hidden = cfg.mode !== 'manette';
+        cloaked.hidden = !App.state.pad?.cloaked;
+        style.set(cfg.style ?? 'auto');
+        obs.set(Boolean(cfg.capture));
         const key = cfg.keys.join(',');
         if (key !== lastKeys && !capture) {
           lastKeys = key;
@@ -204,13 +214,44 @@
     };
   }
 
+  // Aperçu des entrées : touches en HTML ; en mode manette, l'image que dessine Prisme pour l'overlay.
+  function inputsPreview(root) {
+    const keysRoot = h('div');
+    const padRoot = h('div');
+    root.append(keysRoot, padRoot);
+    const keys = Widgets.keys(keysRoot);
+    const img = h('img', { class: 'pad-preview', alt: 'Aperçu de la manette' });
+    padRoot.append(img);
+    let padKey = '';
+    return {
+      update(cfg, themeCfg, labels) {
+        const pad = cfg.mode === 'manette';
+        keysRoot.hidden = pad;
+        padRoot.hidden = !pad;
+        if (!pad) {
+          keys.update(cfg, themeCfg, labels);
+          return;
+        }
+        const next = JSON.stringify([cfg.style, cfg.opacity, themeCfg]);
+        if (next === padKey || !App.api.hudPadPreview) return;
+        padKey = next;
+        App.api.hudPadPreview().then((r) => {
+          if (!r.ok || !r.value) return;
+          img.src = r.value.url;
+          img.style.width = `${r.value.w}px`;
+        }, () => {});
+      },
+      input(state) { keys.input(state); },
+    };
+  }
+
   function build(root) {
     editBtn = UI.button('Déplacer les HUD', { iconName: 'move', onClick: () => call('hudEdit', !App.state.hudEditing) });
     root.append(UI.head('HUD', 'Tes infos par-dessus le jeu. Les clics passent au travers.', editBtn),
       h('div', { class: 'grid even hud-grid' },
         card('perf', 'Performance', 'cpu', 'CPU, GPU, RAM, ping, débit', Widgets.perf, perfOptions()),
         card('music', 'Musique', 'music', 'Titre, pochette et paroles', Widgets.music, musicOptions()),
-        card('keys', 'Entrées', 'keyboard', 'Touches et manette en direct', Widgets.keys, keysOptions())));
+        card('keys', 'Entrées', 'keyboard', 'Touches ou manette en direct', inputsPreview, keysOptions())));
     App.listeners.push((stats) => {
       liveStats = stats;
       if (App.current === 'hud') cards.perf.widget.update(cfgOf('perf'), theme(), stats);

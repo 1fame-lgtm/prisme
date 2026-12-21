@@ -563,10 +563,17 @@
     let name = 'Aucune manette branchée';
     if (p.pad) name = `${p.pad.name} · ${p.pad.connection === 'bluetooth' ? 'Bluetooth' : 'USB'}${live?.battery != null && p.pad.connection === 'bluetooth' ? ` · ${live.battery} %` : ''}`;
     else if (p.xinput) name = 'Manette Xbox (XInput)';
-    head.setSubtitle(p.pad || p.xinput ? `${name} · clique une touche pour la couper` : 'Branche ta manette (USB ou Bluetooth)');
+    else if (p.cloaked) name = 'Manette cachée par HidHide';
+    head.setSubtitle(p.pad || p.xinput ? `${name} · clique une touche pour la couper`
+      : p.cloaked ? 'Branchée, mais cachée à Prisme par HidHide' : 'Branche ta manette (USB ou Bluetooth)');
     chip.replaceChildren(h('span', { class: `dot ${p.pad || p.xinput ? 'on' : ''}` }), name);
 
     bannerBox.replaceChildren();
+    if (p.cloaked) {
+      bannerBox.append(h('div', { class: 'banner' }, h('span', { html: Icons.svg('shield') }), h('b', { text: 'Cachée par HidHide' }),
+        h('span', { class: 'faint', text: 'Ta manette est branchée, mais Prisme n\'est pas dans les applis de HidHide. Les jeux, eux, restent sans la voir.' }),
+        UI.button('Autoriser Prisme', { kind: 'primary', small: true, onClick: () => call('padAllowHidhide') })));
+    }
     if (state.settings.pad.filter && p.filter.running && state.settings.pad.disabled.length) {
       bannerBox.append(h('div', { class: 'banner' }, h('span', { html: Icons.svg('shield') }), h('b', { text: 'Filtre actif' }),
         h('span', { class: 'faint', text: `Coupé en jeu : ${state.settings.pad.disabled.map(label).join(', ')}.` })));

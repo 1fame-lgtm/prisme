@@ -454,16 +454,19 @@ type OverlayManager struct {
 	cover    image.Image
 	scaled   *image.RGBA // pochette à la bonne taille
 	input    inputState
+	pad      padLive
+	capture  *captureWin
 
 	musicTimer uintptr
 	lyricIndex int
 	lyricAt    time.Time
 	musicKey   string
 
-	gdiFor       func(monitor any) string // id d'écran des réglages -> nom GDI ("" : principal)
-	monitorIDFor func(gdi string) any
-	onMoved      func(kind string, x, y float64, monitor any)
-	onScale      func(kind string, scale float64)
+	gdiFor          func(monitor any) string // id d'écran des réglages -> nom GDI ("" : principal)
+	monitorIDFor    func(gdi string) any
+	onMoved         func(kind string, x, y float64, monitor any)
+	onScale         func(kind string, scale float64)
+	onCaptureClosed func()
 }
 
 func newOverlayManager() *OverlayManager {
@@ -504,6 +507,11 @@ func (m *OverlayManager) sync(conf overlayConf) {
 		}
 		m.render(kind)
 	}
+	keys := mMap(conf.Hud, "keys")
+	m.syncCapture(conf.Wanted["keys"] && mStr(keys, "mode") == "manette" && mBool(keys, "capture"))
+	if m.capture != nil {
+		m.render("keys")
+	}
 	m.updateMusicTimer()
 }
 
@@ -512,6 +520,7 @@ func (m *OverlayManager) closeAll() {
 		o.destroy()
 		delete(m.wins, kind)
 	}
+	m.syncCapture(false)
 	ui.cancel(m.musicTimer)
 	m.musicTimer = 0
 }
@@ -642,8 +651,12 @@ func (m *OverlayManager) render(kind string) {
 		img = hp.perf(cfg, m.stats)
 	case "music":
 		img = hp.music(cfg, m)
-	default:
-		img = hp.keys(cfg, m.input)
+	default: // entrées : touches, ou la manette dessinée en mode manette
+		if mStr(cfg, "mode") == "manette" {
+			img = hp.padHud(cfg, m.pad)
+		} else {
+			img = hp.keys(cfg, m.input)
+		}
 	}
 	if img == nil { // musique : rien n'a bougé à l'écran
 		return
@@ -656,6 +669,9 @@ func (m *OverlayManager) render(kind string) {
 		x, y = hudPosition(kind, cfg, sc, int32(img.Rect.Dx()), int32(img.Rect.Dy()))
 	}
 	o.present(img, x, y)
+	if kind == "keys" && m.capture != nil && mStr(cfg, "mode") == "manette" {
+		m.renderCapture(cfg, sc.scale)
+	}
 }
 
 // Position enregistrée (DIP, comme avant) ou coin par défaut ; toujours dans l'écran.
@@ -723,6 +739,9 @@ type hudPainter struct {
 	editing    bool
 	o          *overlayWin
 	handleRect image.Rectangle
+	capture    bool   // fenêtre pour OBS : cadre opaque, sans ombre
+	static     func() // dessiné une fois avec le cadre et gardé (manette au repos)
+	staticKey  string
 }
 
 var white95 = rgba(255, 255, 255, 0.95)
@@ -741,7 +760,7 @@ func (m *OverlayManager) hudPainterFor(o *overlayWin, cfg map[string]any, dpi fl
 func (h *hudPainter) begin(w, ht float64) {
 	W := int(math.Ceil(w*h.u + 2*h.pad))
 	H := int(math.Ceil(ht*h.u + 2*h.pad))
-	key := fmt.Sprint(W, H, h.u, h.opacity, h.editing, h.accent, h.accent2)
+	key := fmt.Sprint(W, H, h.u, h.opacity, h.editing, h.accent, h.accent2, h.capture, h.staticKey)
 	if h.o.painter == nil {
 		h.o.painter = &painter{rast: vector.NewRasterizer(W, H)}
 	}
@@ -750,6 +769,9 @@ func (h *hudPainter) begin(w, ht float64) {
 	if h.o.frameKey != key || h.o.frame == nil {
 		h.img = image.NewRGBA(image.Rect(0, 0, W, H))
 		h.drawFrame(w, ht)
+		if h.static != nil {
+			h.static()
+		}
 		h.o.frame, h.o.frameKey = h.img, key
 	}
 	// Toile réutilisée (UpdateLayeredWindow copie l'image) : pas d'allocation à chaque image.
@@ -770,7 +792,7 @@ func (h *hudPainter) drawFrame(w, ht float64) {
 	if h.editing {
 		h.softShadow([]poly{h.roundRectPoly(4, 4, w-8, ht-8, 10)}, 12*h.u, withAlpha(h.accent, 0.6), []poly{body})
 		h.fill([]poly{h.roundRectPoly(-2, -2, w+4, ht+4, 16), hole(h.roundRectPoly(0, 0, w, ht, 14))}, withAlpha(h.accent, 0.8))
-	} else {
+	} else if !h.capture {
 		h.softShadow([]poly{h.roundRectPoly(10, 18, w-20, ht-20, 4)}, 12*h.u, rgba(0, 0, 0, 0.6), []poly{body})
 	}
 	h.fill([]poly{body}, rgba(14, 15, 22, h.opacity))
@@ -1139,13 +1161,6 @@ func (h *hudPainter) drawCover(m *OverlayManager, x, y, size, radius float64) {
 // ---------- entrées ----------
 
 func (h *hudPainter) keys(cfg map[string]any, input inputState) *image.RGBA {
-	if mStr(cfg, "mode") == "manette" {
-		var pad *padInput
-		if input.Mode == "manette" {
-			pad = input.Pad
-		}
-		return h.padView(pad)
-	}
 	codes := mStrings(cfg, "keys")
 	down := map[string]bool{}
 	if input.Mode != "manette" {
@@ -1248,95 +1263,6 @@ func (h *hudPainter) keyCap(x, y, w float64, label string, size float64, isDown 
 	h.fill([]poly{cap}, rgba(255, 255, 255, 0.07))
 	h.fillDifference([]poly{cap}, []poly{h.roundRectPoly(x, y-2, w, 40, 9)}, rgba(0, 0, 0, 0.25))
 	h.label(label, x+w/2, y, 40, size, 600, rgba(255, 255, 255, 0.78), 0.5, 0)
-}
-
-// Manette dessinée (même SVG que widgets.js, 220×132).
-const padBodyPath = "M52 32h116c20 0 34 14 38 34l8 40c3 16-12 26-25 17l-24-19H55l-24 19c-13 9-28-1-25-17l8-40c4-20 18-34 38-34z"
-
-func (h *hudPainter) padView(pad *padInput) *image.RGBA {
-	h.begin(244+24, 132+20)
-	target := h.img
-	layer := target
-	if pad == nil { // manette absente : dessin à 35 % puis voile
-		layer = image.NewRGBA(target.Rect)
-		h.img = layer
-	}
-	ox, oy := 12.0, 10.0
-	btn := func(k string) color.NRGBA {
-		on := pad != nil && (pad.Buttons[k] || (k == "lt" && pad.LT > 0.1) || (k == "rt" && pad.RT > 0.1))
-		if on {
-			return h.accent
-		}
-		return rgba(255, 255, 255, 0.12)
-	}
-	rect := func(k string, x, y, w, ht, r float64) { h.rr(ox+x, oy+y, w, ht, r, btn(k)) }
-	trig := func(k string, x float64, v float64) {
-		rect(k, x, 2, 44, 10, 5)
-		if v > 0 {
-			h.rr(ox+x, oy+2, 44*v, 10, 5, h.accent)
-		}
-	}
-	lt, rt := 0.0, 0.0
-	if pad != nil {
-		lt, rt = pad.LT, pad.RT
-	}
-	trig("lt", 34, lt)
-	trig("rt", 142, rt)
-	rect("lb", 30, 16, 52, 10, 5)
-	rect("rb", 138, 16, 52, 10, 5)
-	// corps : remplissage et contour
-	saved := h.m
-	h.m = h.m.translate(ox, oy)
-	var bodyPolys []poly
-	for _, sub := range svgPath(padBodyPath) {
-		bodyPolys = append(bodyPolys, solid(poly(sub)))
-	}
-	h.fill(bodyPolys, rgba(255, 255, 255, 0.05))
-	for _, sub := range svgPath(padBodyPath) {
-		h.fill(h.strokeRound(sub, 1.2, true), rgba(255, 255, 255, 0.14))
-	}
-	h.m = saved
-	stick := func(cx, cy, x, y float64) {
-		h.fill([]poly{h.circlePoly(ox+cx, oy+cy, 15)}, rgba(0, 0, 0, 0.25))
-		h.fill(h.ring(ox+cx, oy+cy, 15, 1), rgba(255, 255, 255, 0.12))
-		h.fill([]poly{h.circlePoly(ox+cx+x*7, oy+cy-y*7, 9)}, rgba(255, 255, 255, 0.55))
-	}
-	lx, ly, rx, ry := 0.0, 0.0, 0.0, 0.0
-	if pad != nil {
-		lx, ly, rx, ry = pad.LX, pad.LY, pad.RX, pad.RY
-	}
-	stick(62, 62, lx, ly)
-	stick(134, 88, rx, ry)
-	rect("up", 80, 74, 10, 11, 2)
-	rect("down", 80, 96, 10, 11, 2)
-	rect("left", 68, 86, 11, 10, 2)
-	rect("right", 91, 86, 11, 10, 2)
-	face := func(k string, cx, cy float64) { h.fill([]poly{h.circlePoly(ox+cx, oy+cy, 8)}, btn(k)) }
-	face("y", 164, 48)
-	face("a", 164, 76)
-	face("x", 150, 62)
-	face("b", 178, 62)
-	letter := func(s string, x, base float64) {
-		st := h.style(8, 700)
-		w := fonts.measure(s, st)
-		h.text(s, h.X(ox+x)-w/2, h.Y(oy+base), st, rgba(0, 0, 0, 0.55))
-	}
-	letter("Y", 164, 51)
-	letter("A", 164, 79)
-	letter("X", 150, 65)
-	letter("B", 178, 65)
-	rect("back", 96, 50, 11, 7, 3.5)
-	rect("start", 113, 50, 11, 7, 3.5)
-	if pad == nil {
-		h.img = target
-		compositeOver(target, layer, 0.35)
-		h.rr(0, 0, 268, 152, 14, rgba(14, 15, 22, 0.55))
-		h.label("Manette non branchée", 134, (152-15.6)/2, 15.6, 12, 400, rgba(255, 255, 255, 0.6), 0.5, 0)
-		if h.editing {
-			h.drawHandle(268, 152)
-		}
-	}
-	return h.img
 }
 
 // ---------- viseur ----------

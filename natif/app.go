@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	appVersion         = "2.0.0"
+	appVersion         = "2.1.0"
 	appID              = "com.prisme.app"
 	mainWDip, mainHDip = 1280, 800
 	mainMinW, mainMinH = 1000, 640
@@ -1151,6 +1151,7 @@ func (a *App) syncOverlays() {
 	for _, k := range append([]string{"crosshair"}, hudKinds...) {
 		wanted[k] = a.overlayWanted(k)
 	}
+	a.overlays.setPadConnected(a.pads.connected())
 	a.overlays.sync(overlayConf{
 		Theme: a.settings.Map("theme"), Crosshair: a.settings.Map("crosshair"), Hud: a.settings.Map("hud"), Wanted: wanted,
 	})
@@ -1173,12 +1174,16 @@ func (a *App) syncOverlays() {
 			keys = append(keys, s)
 		}
 	}
-	a.inputs.configure(a.settings.Str("hud.keys.mode"), keys)
-	if a.settings.Bool("hud.keys.enabled") {
+	// Touches : lues ici ; manette (overlay ou HUD entrées en mode manette) : par le service manette.
+	keysOn := a.settings.Bool("hud.keys.enabled")
+	keysPad := a.settings.Str("hud.keys.mode") == "manette"
+	a.inputs.configure("clavier", keys)
+	if keysOn && !keysPad {
 		a.inputs.start()
 	} else {
 		a.inputs.stop()
 	}
+	a.pads.setHudWatch(keysOn && keysPad)
 	a.rebuildTrayMenu()
 }
 

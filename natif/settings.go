@@ -37,7 +37,7 @@ func settingsDefaults() map[string]any {
 			"pingHost": "1.1.1.1",
 			"perf":     map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "scale": 1.0, "opacity": 0.86, "layout": "ligne", "metrics": map[string]any{"cpu": true, "gpu": true, "ram": true, "ping": true, "download": true, "graph": false}},
 			"music":    map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "scale": 1.0, "opacity": 0.86, "lyrics": true},
-			"keys":     map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "scale": 1.0, "opacity": 0.86, "mode": "clavier", "keys": []any{"KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "Space", "Mouse0", "Mouse2"}},
+			"keys":     map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "scale": 1.0, "opacity": 0.86, "mode": "clavier", "keys": []any{"KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "Space", "Mouse0", "Mouse2"}, "style": "auto", "capture": false},
 		},
 		"games": map[string]any{"manual": []any{}, "hidden": []any{}, "config": map[string]any{}},
 		"boost": map[string]any{"choices": map[string]any{}, "autoOnGame": false, "restoreOnExit": true, "closed": []any{}, "gpuPrefs": map[string]any{}},
@@ -304,7 +304,13 @@ var settingsSections = map[string]func(s map[string]any){
 		}{"keys", func(v any) bool {
 			l, ok := v.([]any)
 			return ok && len(l) >= 1 && len(l) <= 16 && strList(v, isKnownKey) && uniqueStrings(v)
-		}}), "hud.keys")
+		}}, struct {
+			key  string
+			rule rule
+		}{"style", oneOf([]string{"auto", "ps", "xbox"})}, struct {
+			key  string
+			rule rule
+		}{"capture", isBool}), "hud.keys")
 	},
 	"games": func(s map[string]any) {
 		g := plainMap(s["games"])

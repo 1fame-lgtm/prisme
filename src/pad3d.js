@@ -81,15 +81,188 @@
     return s;
   }
 
+  // ---------- corps modelé ----------
+  // Le corps est une vraie surface : dessus plat (les touches y sont posées), bord arrondi, poignées plus
+  // épaisses qui plongent vers le joueur comme sur une DualShock 4. Grille posée sur la silhouette ; les
+  // points juste dehors sont ramenés sur le contour, ce qui donne un bord net.
+
+  const BODY = { center: 0.07, top: 0.1, roundTop: 0.11, roundBottom: 0.17, step: 0.012 };
+
+  function smooth(a, b, v) {
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  }
+  const gripAt = (x, z) => smooth(0.05, 0.7, z) * smooth(0.3, 0.8, Math.abs(x));
+  const droopAt = (x, z) => -0.3 * smooth(0.15, 0.88, z) * smooth(0.32, 0.86, Math.abs(x));
+  const roundness = (d, r) => {
+    const u = 1 - Math.min(d / r, 1);
+    return Math.sqrt(Math.max(0, 1 - u * u));
+  };
+  const bodyTop = (x, z, d = 1) => BODY.center + droopAt(x, z) + BODY.top * (1 - 0.2 * gripAt(x, z)) * roundness(d, BODY.roundTop);
+  const bodyBottom = (x, z, d = 1) => BODY.center + droopAt(x, z) - (0.12 + 0.14 * gripAt(x, z)) * roundness(d, BODY.roundBottom);
+
+  // Calculé une fois par fenêtre (≈ 0,2 s), puis recopié à chaque changement de disposition.
+  let bodyData = null;
+
+  function bodyGeometry() {
+    bodyData ??= buildBody();
+    const geo = new T.BufferGeometry();
+    // Float32BufferAttribute n'est pas dans notre three.js réduit : on reprend la classe d'une géométrie toute faite.
+    const probe = new T.PlaneGeometry(1, 1);
+    const Attribute = probe.attributes.position.constructor;
+    probe.dispose();
+    geo.setAttribute('position', new Attribute(bodyData.pos, 3));
+    geo.setAttribute('normal', new Attribute(bodyData.normal, 3));
+    geo.setIndex(bodyData.index);
+    return geo;
+  }
+
+  function buildBody() {
+    const pts = bodyShape().getSpacedPoints(360);
+    if (pts[0].distanceTo(pts.at(-1)) < 1e-6) pts.pop();
+    const n = pts.length;
+    const ox = new Float64Array(n);
+    const oz = new Float64Array(n);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    pts.forEach((p, j) => {
+      ox[j] = p.x;
+      oz[j] = -p.y;
+      minX = Math.min(minX, ox[j]); maxX = Math.max(maxX, ox[j]); minZ = Math.min(minZ, oz[j]); maxZ = Math.max(maxZ, oz[j]);
+    });
+    const step = BODY.step;
+    const x0 = minX - step;
+    const z0 = minZ - step;
+    const nx = Math.ceil((maxX - minX) / step) + 3;
+    const nz = Math.ceil((maxZ - minZ) / step) + 3;
+    const count = nx * nz;
+
+    // dedans / dehors : une ligne à la fois, par les points où elle croise le contour
+    const inside = new Uint8Array(count);
+    for (let k = 0; k < nz; k++) {
+      const z = z0 + k * step;
+      const cross = [];
+      for (let j = 0, prev = n - 1; j < n; prev = j++) {
+        if ((oz[prev] > z) !== (oz[j] > z)) cross.push(ox[prev] + ((z - oz[prev]) * (ox[j] - ox[prev])) / (oz[j] - oz[prev]));
+      }
+      cross.sort((a, b) => a - b);
+      let c = 0;
+      for (let i = 0; i < nx; i++) {
+        const x = x0 + i * step;
+        while (c < cross.length && cross[c] < x) c++;
+        inside[k * nx + i] = c % 2;
+      }
+    }
+
+    // distance au contour, seulement près du bord (segments rangés par cases)
+    const cell = BODY.roundBottom + 0.01;
+    const cols = Math.ceil((maxX - minX + 4 * step) / cell) + 1;
+    const rows = Math.ceil((maxZ - minZ + 4 * step) / cell) + 1;
+    const buckets = Array.from({ length: cols * rows }, () => []);
+    const cellOf = (x, z) => [Math.floor((x - x0 + step) / cell), Math.floor((z - z0 + step) / cell)];
+    for (let j = 0, prev = n - 1; j < n; prev = j++) {
+      const [c1, r1] = cellOf(Math.min(ox[prev], ox[j]), Math.min(oz[prev], oz[j]));
+      const [c2, r2] = cellOf(Math.max(ox[prev], ox[j]), Math.max(oz[prev], oz[j]));
+      for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) buckets[r * cols + c].push(prev);
+    }
+    const dist = new Float32Array(count).fill(cell);
+    const nearX = new Float32Array(count);
+    const nearZ = new Float32Array(count);
+    const near = (g) => {
+      const x = x0 + (g % nx) * step;
+      const z = z0 + Math.floor(g / nx) * step;
+      const [c0, r0] = cellOf(x, z);
+      let best = cell * cell;
+      for (let r = Math.max(0, r0 - 1); r <= Math.min(rows - 1, r0 + 1); r++) {
+        for (let c = Math.max(0, c0 - 1); c <= Math.min(cols - 1, c0 + 1); c++) {
+          for (const a of buckets[r * cols + c]) {
+            const b = (a + 1) % n;
+            const dx = ox[b] - ox[a], dz = oz[b] - oz[a];
+            const t = Math.min(1, Math.max(0, ((x - ox[a]) * dx + (z - oz[a]) * dz) / (dx * dx + dz * dz || 1)));
+            const qx = ox[a] + t * dx, qz = oz[a] + t * dz;
+            const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
+            if (d2 < best) { best = d2; nearX[g] = qx; nearZ[g] = qz; }
+          }
+        }
+      }
+      dist[g] = Math.sqrt(best);
+    };
+    for (let g = 0; g < count; g++) {
+      if (inside[g]) { near(g); continue; }
+      const i = g % nx, k = Math.floor(g / nx);
+      let touches = false;
+      for (let dk = -1; dk <= 1 && !touches; dk++) {
+        for (let di = -1; di <= 1; di++) {
+          const ii = i + di, kk = k + dk;
+          if (ii >= 0 && kk >= 0 && ii < nx && kk < nz && inside[kk * nx + ii]) { touches = true; break; }
+        }
+      }
+      if (touches) near(g);
+    }
+
+    const pos = [];
+    const top = new Int32Array(count).fill(-1);
+    const bottom = new Int32Array(count).fill(-1);
+    const rim = new Int32Array(count).fill(-1);
+    const vertex = (g, up) => {
+      if (!inside[g]) {
+        if (rim[g] < 0) {
+          rim[g] = pos.length / 3;
+          pos.push(nearX[g], BODY.center + droopAt(nearX[g], nearZ[g]), nearZ[g]);
+        }
+        return rim[g];
+      }
+      const list = up ? top : bottom;
+      if (list[g] < 0) {
+        const x = x0 + (g % nx) * step;
+        const z = z0 + Math.floor(g / nx) * step;
+        list[g] = pos.length / 3;
+        pos.push(x, up ? bodyTop(x, z, dist[g]) : bodyBottom(x, z, dist[g]), z);
+      }
+      return list[g];
+    };
+    // Un triangle replié au bord (vu de dessus il est à l'envers) est laissé de côté.
+    const index = [];
+    const tri = (a, b, c, up) => {
+      const ux = pos[b * 3] - pos[a * 3], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+      const vx = pos[c * 3] - pos[a * 3], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+      const ny = uz * vx - ux * vz;
+      if (up ? ny > 1e-12 : ny < -1e-12) index.push(a, b, c);
+    };
+    for (let k = 0; k < nz - 1; k++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const a = k * nx + i, b = a + 1, c = a + nx + 1, d = a + nx;
+        if (!(inside[a] || inside[b] || inside[c] || inside[d])) continue;
+        const [ta, tb, tc, td] = [a, b, c, d].map((g) => vertex(g, true));
+        tri(ta, tc, tb, true);
+        tri(ta, td, tc, true);
+        const [ba, bb, bc, bd] = [a, b, c, d].map((g) => vertex(g, false));
+        tri(ba, bb, bc, false);
+        tri(ba, bc, bd, false);
+      }
+    }
+    const geo = new T.BufferGeometry();
+    const probe = new T.PlaneGeometry(1, 1);
+    const Attribute = probe.attributes.position.constructor;
+    probe.dispose();
+    geo.setAttribute('position', new Attribute(pos, 3));
+    geo.setIndex(index);
+    geo.computeVertexNormals();
+    const data = { pos: Float32Array.from(pos), normal: Float32Array.from(geo.attributes.normal.array), index: Array.from(index) };
+    geo.dispose();
+    return data;
+  }
+
   // ---------- textures ----------
+
+  const SYMBOL_COLORS = { triangle: '#5fe0c0', circle: '#ff6f86', cross: '#8fb1ff', square: '#f59ad9', A: '#7ad97a', B: '#ff7070', X: '#70a8ff', Y: '#ffd36b' };
 
   function symbolTexture(kind) {
     const c = document.createElement('canvas');
     c.width = 128;
     c.height = 128;
     const g = c.getContext('2d');
-    g.strokeStyle = '#f4f6fb';
-    g.fillStyle = '#f4f6fb';
+    g.strokeStyle = SYMBOL_COLORS[kind] ?? '#f4f6fb';
+    g.fillStyle = SYMBOL_COLORS[kind] ?? '#f4f6fb';
     g.lineWidth = 9;
     g.lineCap = 'round';
     g.lineJoin = 'round';
@@ -110,6 +283,24 @@
     }
     const t = new T.CanvasTexture(c);
     t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }
+
+  function grilleTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 48;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 9 - (row % 2); col++) {
+        g.beginPath();
+        g.arc(16 + col * 12 + (row % 2) * 6, 10 + row * 14, 3.4, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    const t = new T.CanvasTexture(c);
     t.anisotropy = 4;
     return t;
   }
@@ -140,7 +331,7 @@
       scene.add(m);
     };
     panel(6, 3, 0xffffff, 0, 3.9, 0, Math.PI / 2, 0);
-    panel(1.2, 5, 0xbfc8ff, -5.9, 1, 0, 0, Math.PI / 2);
+    panel(1.2, 5, 0xdfe2ea, -5.9, 1, 0, 0, Math.PI / 2);
     panel(1.2, 5, 0xffd9c4, 5.9, 1, 0, 0, -Math.PI / 2);
     panel(5, 1, 0x8a90a8, 0, 1, -5.9, 0, 0);
     const pmrem = new T.PMREMGenerator(renderer);
@@ -151,8 +342,9 @@
 
   // ---------- matières ----------
 
-  const bodyMaterial = () => new T.MeshPhysicalMaterial({ color: 0x1f2128, roughness: 0.62, metalness: 0.05, clearcoat: 0.25, clearcoatRoughness: 0.5 });
-  const buttonMaterial = () => new T.MeshPhysicalMaterial({ color: 0x252a35, roughness: 0.32, metalness: 0.1, clearcoat: 0.9, clearcoatRoughness: 0.18 });
+  const bodyMaterial = () => new T.MeshPhysicalMaterial({ color: 0x1b1d22, roughness: 0.52, metalness: 0.02, clearcoat: 0.35, clearcoatRoughness: 0.45 });
+  const wellMaterial = () => new T.MeshPhysicalMaterial({ color: 0x121317, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1 });
+  const buttonMaterial = () => new T.MeshPhysicalMaterial({ color: 0x202227, roughness: 0.32, metalness: 0.1, clearcoat: 0.9, clearcoatRoughness: 0.18 });
   const rubberMaterial = () => new T.MeshPhysicalMaterial({ color: 0x17191f, roughness: 0.8, metalness: 0, side: T.DoubleSide });
   const glossMaterial = () => new T.MeshPhysicalMaterial({ color: 0x20242e, roughness: 0.22, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08 });
 
@@ -195,17 +387,17 @@
       this.scene.environment = studioEnvironment(this.renderer);
       this.camera = new T.PerspectiveCamera(30, 1.6, 0.1, 50);
 
-      const key = new T.DirectionalLight(0xffffff, 1.3);
+      const key = new T.DirectionalLight(0xffffff, 1.5);
       key.position.set(-2, 4, 3);
       this.scene.add(key);
-      this.rim = new T.DirectionalLight(0x7c8cff, 1.5);
-      this.rim.position.set(0, 1.2, -3);
+      this.rim = new T.DirectionalLight(0x7c8cff, 0.45);
+      this.rim.position.set(0, 0.25, -3);
       this.scene.add(this.rim);
-      this.scene.add(new T.HemisphereLight(0xc8d0ff, 0x101014, 0.35));
+      this.scene.add(new T.HemisphereLight(0xffffff, 0x101014, 0.3));
 
       const shadow = new T.Mesh(new T.PlaneGeometry(3.2, 2.2), new T.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false }));
       shadow.rotation.x = -Math.PI / 2;
-      shadow.position.set(0, -0.42, 0.12);
+      shadow.position.set(0, -0.41, 0.14);
       this.scene.add(shadow);
       this.shadow = shadow;
 
@@ -271,19 +463,21 @@
     }
 
     #build(L) {
-      // Corps et poignées
-      const body = new T.Mesh(flatExtrude(bodyShape(), 0.16, 0.09, 10), bodyMaterial());
-      body.position.y = -0.08 - 0.09 + 0.0;
-      body.position.y = TOP - 0.16 - 0.18;
-      this.root.add(body);
-      for (const side of [-1, 1]) {
-        const grip = new T.Mesh(new T.CapsuleGeometry(0.2, 0.5, 8, 24), bodyMaterial());
-        const from = new T.Vector3(side * 0.82, -0.02, -0.02);
-        const to = new T.Vector3(side * 0.7, -0.08, 0.66);
-        grip.position.copy(from).add(to).multiplyScalar(0.5);
-        grip.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), to.clone().sub(from).normalize());
-        grip.scale.set(1, 1, 0.82);
-        this.root.add(grip);
+      // Corps d'une seule pièce (poignées comprises)
+      this.root.add(new T.Mesh(bodyGeometry(), bodyMaterial()));
+
+      // Cuvettes autour de la croix et des touches de façade, grille du haut-parleur
+      for (const [[x, z], r] of [[L.dpad, 0.21], [L.face, 0.25]]) {
+        const well = new T.Mesh(new T.CircleGeometry(r, 64), wellMaterial());
+        well.rotation.x = -Math.PI / 2;
+        well.position.set(x, TOP + 0.0006, z);
+        this.root.add(well);
+      }
+      if (L.touchpad) {
+        const grille = new T.Mesh(new T.PlaneGeometry(0.16, 0.06), new T.MeshBasicMaterial({ map: grilleTexture(), transparent: true, depthWrite: false }));
+        grille.rotation.x = -Math.PI / 2;
+        grille.position.set(0, TOP + 0.001, 0.2);
+        this.root.add(grille);
       }
 
       // Bande lumineuse (couleur d'accent)
@@ -294,8 +488,8 @@
         return m;
       };
       if (L.touchpad) {
-        const bar = new T.Mesh(new T.BoxGeometry(0.5, 0.035, 0.03), glow());
-        bar.position.set(0, 0.06, -0.635);
+        const bar = new T.Mesh(new T.BoxGeometry(0.5, 0.03, 0.02), glow());
+        bar.position.set(0, BODY.center, -0.505);
         this.root.add(bar);
       } else {
         const ring = new T.Mesh(new T.TorusGeometry(0.085, 0.008, 12, 48), glow());
@@ -403,12 +597,12 @@
         const b = new T.Mesh(flatExtrude(roundedRect(0.4, 0.1, 0.045), 0.03, 0.02, 4), bumperMat);
         b.rotation.y = side * 0.08;
         bumper.add(b);
-        bumper.position.set(side * 0.7, 0.05, -0.6);
+        bumper.position.set(side * 0.7, 0.05, -0.5);
         this.#register(side < 0 ? 'l1' : 'r1', bumper, [bumperMat]);
 
         const trigMat = buttonMaterial();
         const pivot = new T.Group();
-        pivot.position.set(side * 0.72, 0.02, -0.56);
+        pivot.position.set(side * 0.72, 0.02, -0.48);
         const t = new T.Mesh(flatExtrude(roundedRect(0.32, 0.2, 0.07), 0.05, 0.025, 5), trigMat);
         t.position.set(0, -0.06, -0.1);
         t.rotation.x = 0.55;
@@ -424,7 +618,7 @@
         const m = new T.Mesh(flatExtrude(roundedRect(0.085, 0.34, 0.04), 0.012, 0.01, 3), mat);
         m.rotation.y = angle;
         g.add(m);
-        g.position.set(x, -0.255, z);
+        g.position.set(x, bodyBottom(x, z) - 0.004, z);
         g.rotation.x = Math.PI; // face vers le bas
         this.#register(id, g, [mat], 'paddle');
       }

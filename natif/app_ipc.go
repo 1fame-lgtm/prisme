@@ -327,6 +327,20 @@ func (a *App) registerIpc() {
 
 	b.handleAsync("pad:watch", false, func(args ipcArgs, done func(any, error)) { a.pads.setWatching(args.truthy(0), doneNil(done)) })
 	b.handleAsync("pad:refresh", false, func(_ ipcArgs, done func(any, error)) { a.pads.refresh(doneNil(done)) })
+	// Clic sur « Autoriser Prisme » : HidHide laisse alors Prisme voir la manette (les jeux, non).
+	b.handleAsync("pad:allowHidhide", false, func(_ ipcArgs, done func(any, error)) {
+		if smokeMode {
+			done(nil, nil)
+			return
+		}
+		go func() {
+			if err := hidhideAllowSelf(); err != nil {
+				ui.post(func() { done(nil, err) })
+				return
+			}
+			ui.post(func() { a.pads.refresh(doneNil(done)) })
+		}()
+	})
 	b.handleAsync("pad:filter", false, func(args ipcArgs, done func(any, error)) {
 		if err := a.setPadFilter(args.truthy(0), doneNil(done)); err != nil {
 			done(nil, err)
@@ -378,6 +392,9 @@ func (a *App) registerIpc() {
 		return nil, a.update(obj("pad", obj("paddles", obj(paddle, value))))
 	})
 	b.query("pad:counters", func(ipcArgs) (any, error) { return a.pads.counters(), nil })
+	b.query("hud:padPreview", func(ipcArgs) (any, error) {
+		return a.overlays.padPreview(a.settings.Map("hud.keys"), a.settings.Map("theme"))
+	})
 
 	b.handleAsync("opt:overview", true, func(_ ipcArgs, done func(any, error)) {
 		all := cleanFolders()

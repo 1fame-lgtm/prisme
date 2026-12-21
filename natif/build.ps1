@@ -9,6 +9,9 @@
 #   dist\Prisme.exe --smoke --out f.txt     chaque page, erreurs, RAM stable
 #   dist\Prisme.exe --ram --out f.txt       RAM fenêtre ouverte puis dans la zone de notification
 #   dist\Prisme.exe --shots <dossier>       une image PNG par page (fenêtre hors de l'écran, jamais activée)
+#     ... --shots-size 1567x695              même chose avec une page de cette taille (px CSS)
+#     ... --smoke-theme hiver                 --smoke / --ram / --shots avec ce thème
+#     ... --smoke-set '{"hud":{...}}'      --smoke / --ram / --shots avec ces réglages
 param([switch]$AppOnly, [switch]$Test, [switch]$Force)
 
 $ErrorActionPreference = 'Stop'

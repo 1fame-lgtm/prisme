@@ -42,6 +42,23 @@ func newApp(userData string) *App {
 	app = a
 	var repaired []string
 	a.settings, repaired = loadSettings(filepath.Join(userData, "settings.json"))
+	// --smoke-theme hiver, --smoke-set '{"hud":{"keys":{"mode":"manette"}}}' : mêmes contrôles cachés
+	// avec d'autres réglages (réglages jetables du contrôle).
+	if theme := argValue("--smoke-theme"); smokeMode && theme != "" {
+		if err := a.settings.Update(obj("theme", obj("id", theme))); err != nil {
+			fmt.Fprintln(os.Stderr, "thème :", err)
+		}
+	}
+	if raw := argValue("--smoke-set"); smokeMode && raw != "" {
+		var patch map[string]any
+		err := json.Unmarshal([]byte(raw), &patch)
+		if err == nil {
+			err = a.settings.Update(patch)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "réglages :", err)
+		}
+	}
 	if len(repaired) > 0 {
 		logError("réglages abîmés remis par défaut : %s", strings.Join(repaired, ", "))
 	}
@@ -86,6 +103,17 @@ func newApp(userData string) *App {
 		}, false)
 	}
 
+	// Croix de la fenêtre pour OBS : le réglage se coupe.
+	a.overlays.onCaptureClosed = func() {
+		a.runAction(func() error {
+			if err := a.update(obj("hud", obj("keys", obj("capture", false)))); err != nil {
+				return err
+			}
+			a.syncOverlays()
+			return nil
+		}, false)
+	}
+
 	a.sys = newSystemMonitor(func(s Stats) {
 		a.lastStats = &s
 		a.overlays.setStats(&s)
@@ -113,9 +141,15 @@ func newApp(userData string) *App {
 		Counters []int `json:"counters"`
 	}
 	a.pads = newPadService(
-		func(st padState) { a.sendPad("pad:state", padStateOut{st, a.pads.counters()}) },
+		func(st padState) {
+			a.sendPad("pad:state", padStateOut{st, a.pads.counters()})
+			a.overlays.setPad(st)
+		},
 		func(p padPress) { a.sendPad("pad:press", p) },
-		scheduleBroadcast,
+		func() {
+			scheduleBroadcast()
+			a.overlays.setPadConnected(a.pads.connected())
+		},
 		func() bool {
 			v, err := regRead(`HKLM\SYSTEM\CurrentControlSet\Services\HidHide`, "Start")
 			return err == nil && v != nil
@@ -648,7 +682,16 @@ func (a *App) runShots() {
 		x, _, _ := pGetSystemMetrics.Call(76) // SM_XVIRTUALSCREEN
 		cx, _, _ := pGetSystemMetrics.Call(78)
 		r := getWindowRect(win.hwnd)
-		pSetWindowPos.Call(win.hwnd, 0, uintptr(int32(x)+int32(cx)+200), 0, uintptr(r.W()), uintptr(r.H()),
+		w, ht := r.W(), r.H()
+		// --shots-size 1567x695 : zone de page de cette taille (px CSS), comme une capture « bureau ».
+		var sw, sh int32
+		if n, _ := fmt.Sscanf(argValue("--shots-size"), "%dx%d", &sw, &sh); n == 2 && sw > 0 && sh > 0 {
+			s := float64(dpiForWindow(win.hwnd)) / 96
+			c := getClientRect(win.hwnd)
+			w = int32(math.Round(float64(sw)*s)) + r.W() - c.W()
+			ht = int32(math.Round(float64(sh)*s)) + r.H() - (c.Bottom - c.Top)
+		}
+		pSetWindowPos.Call(win.hwnd, 0, uintptr(int32(x)+int32(cx)+200), 0, uintptr(w), uintptr(ht),
 			SWP_NOACTIVATE|SWP_NOZORDER|SWP_SHOWWINDOW|SWP_FRAMECHANGED)
 		ui.after(2500, func() { win.post(eventJSON("__shot:list", 0)) })
 	}
@@ -696,6 +739,7 @@ func (a *App) startSmoke() {
 		return
 	}
 	if shotsDir != "" {
+		a.pads.refresh(nil) // liste seule (manette jamais ouverte) : les pages montrent l'état réel
 		a.runShots()
 		return
 	}

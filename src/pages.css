@@ -217,6 +217,9 @@ a:hover { text-decoration: underline; }
 }
 
 .hud-stage .w-root { width: max-content; }
+.hud-stage .pad-preview { display: block; max-width: 100%; height: auto; image-rendering: auto; }
+.pad-opts > .row:first-child { margin-top: var(--s4); }
+.pad-opts > .seg + .row { margin-top: var(--s4); }
 
 .key-chip { position: relative; cursor: pointer; padding-right: 10px; }
 .key-chip .key-name { display: inline-flex; align-items: center; min-width: 14px; }

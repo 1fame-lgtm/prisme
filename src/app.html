@@ -32,14 +32,12 @@
 
       <div class="brand">
         <svg class="logo" viewBox="0 0 30 30" aria-hidden="true">
-          <defs>
-            <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" style="stop-color: var(--accent)"/><stop offset="1" style="stop-color: var(--accent-2)"/>
-            </linearGradient>
-          </defs>
-          <rect width="30" height="30" rx="9" fill="url(#logoGrad)"/>
-          <path d="M15 7.2l7.4 13.2H7.6z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/>
-          <path d="M4 15.9L10.75 14.75M18.9 14.2L25.8 11.7M19.6 15.4L26.2 15.9M20.3 16.6L25.4 19.5" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity="0.9"/>
+          <rect width="30" height="30" rx="9" fill="#151a2e"/>
+          <g style="isolation: isolate">
+            <path d="M15 6.5L23 21.5H7z" transform="translate(-1.8 0.9)" fill="#ff4d8d" style="mix-blend-mode: screen"/>
+            <path d="M15 6.5L23 21.5H7z" transform="translate(1.8 0.9)" fill="#3fc8ff" style="mix-blend-mode: screen"/>
+            <path d="M15 6.5L23 21.5H7z" transform="translate(0 -1.4)" fill="#8b6bff" style="mix-blend-mode: screen"/>
+          </g>
         </svg>
         <span class="brand-name">Prisme</span>
         <span class="brand-version" id="version"></span>

@@ -90,18 +90,28 @@ func openDevice(path string, access, share, flags uint32) (windows.Handle, error
 
 var vidPidRe = regexp.MustCompile(`vid[_&](?:0002)?([0-9a-f]{4})[&_]pid[_&]([0-9a-f]{4})`)
 
+// Manettes connues que Windows refuse d'ouvrir : HidHide les cache à Prisme (Prisme absent de ses applis).
+var padsCloaked atomic.Int32
+
 // Manettes reconnues branchées maintenant. Ouverture « sans accès » : marche même si un jeu tient la manette.
 func listPads() []padDevice {
 	out := []padDevice{}
+	cloaked := int32(0)
+	defer func() { padsCloaked.Store(cloaked) }()
 	for _, path := range interfacePaths(&guidHID) {
 		lower := strings.ToLower(path)
+		known := false
 		if m := vidPidRe.FindStringSubmatch(lower); m != nil {
 			if _, ok := padModels[m[1]+":"+m[2]]; !ok {
 				continue
 			}
+			known = true
 		}
 		h, err := openDevice(path, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, 0)
 		if err != nil {
+			if known && errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+				cloaked++
+			}
 			continue
 		}
 		func() {
@@ -763,6 +773,8 @@ type PadService struct {
 	xinput      bool
 	bus         busState
 	watching    bool
+	hudWatch    bool // HUD entrées en mode manette : lecture simple, jamais exclusive
+	cloaked     bool // une manette est branchée mais HidHide la cache à Prisme
 	wanted      bool
 	output      string
 	disabled    uint32
@@ -816,6 +828,7 @@ func (p *PadService) status() map[string]any {
 	return map[string]any{
 		"pad":     pad,
 		"xinput":  len(p.pads) == 0 && p.xinput,
+		"cloaked": len(p.pads) == 0 && !p.xinput && p.cloaked,
 		"bus":     p.bus,
 		"hidhide": p.hidhide(),
 		"filter":  map[string]any{"running": p.filterState.Running, "mode": p.filterState.Mode, "error": p.filterState.Error, "wanted": p.wanted, "output": p.output},
@@ -849,7 +862,9 @@ func (p *PadService) refresh(done func()) {
 	p.queue(func() {
 		pads := listPads()
 		xin := len(pads) == 0 && readXInput() != nil
+		cloaked := padsCloaked.Load() > 0
 		p.mu.Lock()
+		p.cloaked = cloaked
 		installed := p.bus.Installed
 		p.mu.Unlock()
 		var bus busState
@@ -873,10 +888,34 @@ func (p *PadService) setWatching(on bool, done func()) {
 	p.mu.Lock()
 	p.watching = on
 	if p.worker != nil {
-		p.worker.watch.Store(on)
+		p.worker.watch.Store(on || p.hudWatch)
 	}
 	p.mu.Unlock()
 	p.queue(p.sync, done)
+}
+
+// L'overlay manette a besoin des entrées (même fil que la page Manette, en simple lecture).
+func (p *PadService) setHudWatch(on bool) {
+	p.mu.Lock()
+	changed := on != p.hudWatch
+	p.hudWatch = on
+	if p.worker != nil {
+		p.worker.watch.Store(on || p.watching)
+	}
+	p.mu.Unlock()
+	if changed {
+		p.queue(p.sync, nil)
+	}
+}
+
+// Manette vue (HID ou XInput) et sa disposition, pour l'overlay.
+func (p *PadService) connected() (ok bool, layout string, paddles []string, cloaked bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.pads) > 0 {
+		return true, p.pads[0].Layout, p.pads[0].Paddles, false
+	}
+	return p.xinput, "xbox", nil, !p.xinput && p.cloaked
 }
 
 // Masque des touches coupées : pris en compte au rapport suivant, sans redémarrer.
@@ -911,7 +950,7 @@ func (p *PadService) setFilter(wanted bool, output string, done func()) {
 // Régulier quand la page est ouverte ou le filtre voulu : suit les branchements, retente le filtre.
 func (p *PadService) poll() {
 	p.mu.Lock()
-	active := p.watching || p.wanted
+	active := p.watching || p.wanted || p.hudWatch
 	p.mu.Unlock()
 	if !active {
 		return
@@ -919,10 +958,11 @@ func (p *PadService) poll() {
 	p.queue(func() {
 		pads := listPads()
 		xin := len(pads) == 0 && readXInput() != nil
+		cloaked := padsCloaked.Load() > 0
 		p.mu.Lock()
 		before := padPaths(p.pads)
-		changed := before != padPaths(pads) || xin != p.xinput
-		p.pads, p.xinput = pads, xin
+		changed := before != padPaths(pads) || xin != p.xinput || cloaked != p.cloaked
+		p.pads, p.xinput, p.cloaked = pads, xin, cloaked
 		retry := p.wanted && !p.filterState.Running && time.Since(p.lastRetry) >= 4*time.Second
 		needBus := !p.bus.OK
 		p.mu.Unlock()
@@ -986,7 +1026,7 @@ func (p *PadService) sync() {
 		d := p.pads[0]
 		pad = &d
 	}
-	wanted, output, watching, xin, busOK := p.wanted, p.output, p.watching, p.xinput, p.bus.OK
+	wanted, output, watching, xin, busOK := p.wanted, p.output, p.watching || p.hudWatch, p.xinput, p.bus.OK
 	current := p.worker
 	p.mu.Unlock()
 
@@ -1065,7 +1105,7 @@ func (p *PadService) startWorker(pad padDevice, exclusive bool, output string) s
 	p.mu.Lock()
 	w := &padWorker{config: workerConfig{pad.Path, pad.Parser, pad.InputLength, exclusive, output}, done: make(chan struct{})}
 	w.disabled.Store(p.disabled)
-	w.watch.Store(p.watching)
+	w.watch.Store(p.watching || p.hudWatch)
 	p.mu.Unlock()
 	result := make(chan string, 1)
 	var settled atomic.Bool

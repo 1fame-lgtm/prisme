@@ -9,12 +9,16 @@ package main
 //   go test -count=1 -v .
 
 import (
+	"bytes"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -733,6 +737,84 @@ func mustUpdate(t *testing.T, s *Settings, patch map[string]any) {
 }
 
 // ---------- propres à la version sans Electron ----------
+
+// HUD entrées en mode manette : dessin hors écran (aucune fenêtre, aucune manette ouverte). PRISME_PAD_SHOTS=<dossier>
+// y écrit les images pour les regarder.
+func TestPadOverlay(t *testing.T) {
+	m := newOverlayManager()
+	m.conf.Theme = settingsDefaults()["theme"].(map[string]any)
+	cfg := deepClone(settingsDefaults()["hud"].(map[string]any)["keys"]).(map[string]any)
+	cfg["mode"] = "manette"
+	if err := validateSettings(withDefaults(settingsDefaults(), map[string]any{"hud": map[string]any{"keys": map[string]any{"mode": "manette", "style": "xbox", "capture": true}}}, true).(map[string]any)); err != nil {
+		t.Fatalf("réglage valide refusé : %v", err)
+	}
+	if err := validateSettings(withDefaults(settingsDefaults(), map[string]any{"hud": map[string]any{"keys": map[string]any{"style": "nes"}}}, true).(map[string]any)); err == nil {
+		t.Fatal("style inconnu accepté")
+	}
+	// Ancien réglage « hud.pad » d'une version de test : ignoré, sans remettre le HUD à zéro.
+	old := withDefaults(settingsDefaults(), map[string]any{"hud": map[string]any{"pad": map[string]any{"enabled": true}, "keys": map[string]any{"enabled": true}}}, true).(map[string]any)
+	if err := validateSettings(old); err != nil || !old["hud"].(map[string]any)["keys"].(map[string]any)["enabled"].(bool) {
+		t.Fatalf("ancien réglage : %v", err)
+	}
+	dir := os.Getenv("PRISME_PAD_SHOTS")
+	draw := func(name string, o *overlayWin, cfg map[string]any, live padLive, scale float64) *image.RGBA {
+		hp := m.hudPainterFor(o, cfg, scale)
+		img := hp.padHud(cfg, live)
+		want := int(math.Ceil(padHudW*scale + 16*scale))
+		if img.Rect.Dx() != want {
+			t.Fatalf("%s : largeur %d au lieu de %d", name, img.Rect.Dx(), want)
+		}
+		out := image.NewRGBA(img.Rect)
+		copy(out.Pix, img.Pix)
+		if dir != "" {
+			f, err := os.Create(filepath.Join(dir, name+".png"))
+			if err == nil {
+				_ = png.Encode(f, out)
+				f.Close()
+			}
+		}
+		return out
+	}
+	rest := &padState{LX: 128, LY: 128, RX: 128, RY: 128}
+	for _, style := range []string{"ps", "xbox"} {
+		c := mergeMaps(cfg, map[string]any{"style": style})
+		o := &overlayWin{kind: "test"} // même fenêtre : le cadre gardé en cache doit rester juste
+		idle := draw(style+"-repos", o, c, padLive{connected: true, layout: "ps", state: rest}, 1.5)
+		busy := draw(style+"-appuis", o, c, padLive{connected: true, layout: "ps", state: &padState{
+			Mask: padBit("cross") | padBit("r1") | padBit("up") | padBit("l3"), LX: 20, LY: 40, RX: 240, RY: 128, L2: 255, R2: 90}}, 1.5)
+		if bytes.Equal(idle.Pix, busy.Pix) {
+			t.Fatalf("%s : appuis invisibles", style)
+		}
+		again := draw(style+"-repos2", o, c, padLive{connected: true, layout: "ps", state: rest}, 1.5)
+		if !bytes.Equal(idle.Pix, again.Pix) {
+			t.Fatalf("%s : le dessin au repos change après des appuis (cache du cadre)", style)
+		}
+	}
+	draw("edge-palettes", &overlayWin{}, mergeMaps(cfg, map[string]any{"style": "auto"}), padLive{connected: true, layout: "ps", paddles: []string{"fnl", "fnr", "pl", "pr"},
+		state: &padState{Mask: padBit("pl") | padBit("triangle"), LX: 128, LY: 128, RX: 128, RY: 128}}, 1.5)
+	off := draw("absente", &overlayWin{}, cfg, padLive{}, 1.5)
+	hidden := draw("cachee-hidhide", &overlayWin{}, cfg, padLive{cloaked: true}, 1.5)
+	if bytes.Equal(off.Pix, hidden.Pix) {
+		t.Fatal("manette cachée par HidHide : même message que débranchée")
+	}
+	// Fenêtre pour OBS : opaque, vert là où l'overlay est transparent.
+	px := chromaPixels(off, nil)
+	if px[3] != 255 || px[0] != captureGreen[0] || px[1] != captureGreen[1] || px[2] != captureGreen[2] {
+		t.Fatalf("coin de la capture : %v", px[:4])
+	}
+	prev, err := m.padPreview(cfg, m.conf.Theme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, _ := prev["url"].(string)
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(url, "data:image/png;base64,"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pimg, err := png.Decode(bytes.NewReader(raw)); err != nil || pimg.Bounds().Dx() != prev["w"].(int)*2 {
+		t.Fatalf("aperçu : %v", err)
+	}
+}
 
 func TestBridgeReplies(t *testing.T) {
 	b := newBridge()
