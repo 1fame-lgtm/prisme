@@ -50,6 +50,11 @@ a:hover { text-decoration: underline; }
 .banner > span:first-child { display: grid; color: color-mix(in srgb, var(--accent) 70%, white); }
 .banner b { white-space: nowrap; }
 .banner .faint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banner.wrap { align-items: flex-start; }
+.banner.wrap > div { display: grid; gap: 2px; min-width: 0; }
+.banner.wrap b, .banner.wrap .faint { white-space: normal; }
+.banner.warn { background: color-mix(in srgb, #f5a524 12%, rgba(255, 255, 255, 0.03)); box-shadow: inset 3px 0 0 #f5a524; }
+.banner.warn > span:first-child { color: #f5c46b; }
 
 .big-value { display: block; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .scroll-list { max-height: 320px; overflow-y: auto; margin-right: -8px; padding-right: 4px; }

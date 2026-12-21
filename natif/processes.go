@@ -89,6 +89,29 @@ func processMemory(pid uint32) int64 {
 	return int64(c.WorkingSetSize)
 }
 
+// Jeu Direct3D en plein écran exclusif : Windows ne dessine alors aucune fenêtre par-dessus
+// (HUD, viseur), seuls les overlays injectés dans le jeu (Discord, Steam) y arrivent.
+func exclusiveFullscreen() bool {
+	var st int32
+	r, _, _ := pSHQueryUserNotificationState.Call(uintptr(unsafe.Pointer(&st)))
+	return r == 0 && st == 3 // QUNS_RUNNING_D3D_FULL_SCREEN
+}
+
+// Titre de la fenêtre au premier plan, sans « (64-bit, DX11…) » : « Rocket League ».
+func foregroundTitle() string {
+	hwnd, _, _ := pGetForegroundWindow.Call()
+	if hwnd == 0 {
+		return ""
+	}
+	buf := make([]uint16, 256)
+	n, _, _ := pGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	title := windows.UTF16ToString(buf[:n])
+	if i := strings.Index(title, " ("); i > 0 {
+		title = title[:i]
+	}
+	return strings.TrimSpace(title)
+}
+
 func foregroundPid() uint32 {
 	hwnd, _, _ := pGetForegroundWindow.Call()
 	if hwnd == 0 {

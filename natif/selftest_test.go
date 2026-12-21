@@ -941,3 +941,35 @@ func TestAccelerators(t *testing.T) {
 		t.Fatal("touche inconnue acceptée")
 	}
 }
+
+// Coins choisis dans la page : chaque HUD va au bon endroit, une place glissée à la main reste prioritaire.
+func TestHudAnchors(t *testing.T) {
+	sc := screenInfo{bounds: RECT{0, 0, 1920, 1080}, work: RECT{0, 0, 1920, 1040}, scale: 1}
+	const w, h = 200, 100
+	want := map[string][2]int32{
+		"tl": {24, 24}, "tc": {860, 24}, "tr": {1696, 24},
+		"bl": {24, 916}, "bc": {860, 916}, "br": {1696, 916},
+	}
+	for anchor, p := range want {
+		if x, y := hudPosition("keys", map[string]any{"anchor": anchor}, sc, w, h); x != p[0] || y != p[1] {
+			t.Errorf("%s : %d,%d au lieu de %d,%d", anchor, x, y, p[0], p[1])
+		}
+	}
+	defaults := map[string][2]int32{"perf": want["tl"], "music": want["bl"], "keys": want["br"]}
+	for kind, p := range defaults {
+		if x, y := hudPosition(kind, map[string]any{"anchor": "auto"}, sc, w, h); x != p[0] || y != p[1] {
+			t.Errorf("%s par défaut : %d,%d au lieu de %d,%d", kind, x, y, p[0], p[1])
+		}
+	}
+	if x, y := hudPosition("keys", map[string]any{"anchor": "tl", "x": 500.0, "y": 300.0}, sc, w, h); x != 500 || y != 300 {
+		t.Errorf("place glissée ignorée : %d,%d", x, y)
+	}
+	good := withDefaults(settingsDefaults(), map[string]any{"hud": map[string]any{"music": map[string]any{"anchor": "tc"}}}, true).(map[string]any)
+	if err := validateSettings(good); err != nil {
+		t.Fatalf("coin valide refusé : %v", err)
+	}
+	bad := withDefaults(settingsDefaults(), map[string]any{"hud": map[string]any{"perf": map[string]any{"anchor": "milieu"}}}, true).(map[string]any)
+	if err := validateSettings(bad); err == nil {
+		t.Fatal("coin inconnu accepté")
+	}
+}

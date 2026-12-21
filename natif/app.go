@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	appVersion         = "2.1.0"
+	appVersion         = "2.1.1"
 	appID              = "com.prisme.app"
 	mainWDip, mainHDip = 1280, 800
 	mainMinW, mainMinH = 1000, 640
@@ -115,6 +115,7 @@ type App struct {
 	quitForInstaller bool // l'installeur demande la fermeture : pas d'installation en sortant
 	restored         bool
 	hudEditing       bool
+	exclusiveGame    string // jeu en plein écran exclusif au premier plan (rien ne s'affiche par-dessus)
 	foreground       foregroundT
 	lastBoost        map[string]any
 	boostedPid       uint32
@@ -692,7 +693,24 @@ func (a *App) leaveGame(g *gameView) error {
 	return nil
 }
 
+// Prévient les pages quand un jeu passe en plein écran exclusif ou en sort.
+func (a *App) checkExclusive() {
+	name := ""
+	if exclusiveFullscreen() {
+		if g := a.foreground.game; g != nil && g.Name != "" {
+			name = g.Name
+		} else if name = foregroundTitle(); name == "" {
+			name = "Le jeu"
+		}
+	}
+	if name != a.exclusiveGame {
+		a.exclusiveGame = name
+		scheduleBroadcast()
+	}
+}
+
 func (a *App) pollForeground() {
+	a.checkExclusive()
 	if a.foreground.game != nil {
 		a.playtimeSecs += foregroundPollMs / 1000.0
 	}
@@ -1294,6 +1312,7 @@ func (a *App) publicState() map[string]any {
 		"boost":           map[string]any{"closed": a.settings.List("boost.closed"), "last": last, "catalog": boostCatalog, "categories": boostCategoriesJSON()},
 		"optimizerBackup": a.optimizer.hasBackup(),
 		"hudEditing":      a.hudEditing,
+		"exclusiveGame":   a.exclusiveGame,
 		"notice":          notice,
 		"hotkeyErrors":    a.hotkeys.Errors,
 		"update":          a.updater.state,

@@ -12,6 +12,7 @@
 #     ... --shots-size 1567x695              même chose avec une page de cette taille (px CSS)
 #     ... --smoke-theme hiver                 --smoke / --ram / --shots avec ce thème
 #     ... --smoke-set '{"hud":{...}}'      --smoke / --ram / --shots avec ces réglages
+#     ... --smoke-exclusive "Rocket League"   pages comme si ce jeu était en plein écran exclusif
 param([switch]$AppOnly, [switch]$Test, [switch]$Force)
 
 $ErrorActionPreference = 'Stop'

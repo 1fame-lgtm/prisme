@@ -684,13 +684,25 @@ func hudPosition(kind string, cfg map[string]any, sc screenInfo, w, h int32) (in
 	if xok && yok {
 		x, y = int32(math.Round(xv*sc.scale)), int32(math.Round(yv*sc.scale))
 	} else {
-		switch kind {
-		case "perf":
-			x, y = work.Left+margin, work.Top+margin
-		case "music":
-			x, y = work.Left+margin, work.Bottom-h-margin
+		anchor := mStr(cfg, "anchor")
+		if anchor == "" || anchor == "auto" {
+			anchor = map[string]string{"perf": "tl", "music": "bl"}[kind]
+		}
+		left, center, right := work.Left+margin, work.Left+(work.W()-w)/2, work.Right-w-margin
+		top, bottom := work.Top+margin, work.Bottom-h-margin
+		switch anchor {
+		case "tl":
+			x, y = left, top
+		case "tc":
+			x, y = center, top
+		case "tr":
+			x, y = right, top
+		case "bl":
+			x, y = left, bottom
+		case "bc":
+			x, y = center, bottom
 		default:
-			x, y = work.Right-w-margin, work.Bottom-h-margin
+			x, y = right, bottom
 		}
 	}
 	x = max(b.Left, min(x, b.Right-w))

@@ -175,6 +175,28 @@ UI.select = (options, value, onChange) => {
   return el;
 };
 
+// Jeu en plein écran exclusif : Windows n'y dessine aucune fenêtre (HUD, viseur).
+UI.exclusiveBanner = () => {
+  const el = h('div', { class: 'banner warn wrap' });
+  el.hidden = true;
+  let last = null;
+  return {
+    el,
+    update(state) {
+      const name = state.exclusiveGame || '';
+      if (name === last) return;
+      last = name;
+      el.hidden = !name;
+      if (!name) return;
+      const how = /rocket league/i.test(name)
+        ? 'Dans Rocket League : Réglages › Vidéo › Mode d\'affichage › Sans bordure (Borderless). Ça se change en jeu, sans relancer.'
+        : 'Passe le jeu en plein écran fenêtré (sans bordure) dans ses réglages vidéo.';
+      el.replaceChildren(h('span', { html: Icons.svg('alert') }),
+        h('div', {}, h('b', { text: `${name} est en plein écran exclusif : Windows n'affiche rien par-dessus.` }), h('span', { class: 'faint', text: how })));
+    },
+  };
+};
+
 UI.card = (title, { icon: iconName, hint, actions = [] } = {}, ...body) => h('section', { class: 'card' },
   title ? h('div', { class: 'card-head' },
     iconName ? h('div', { class: 'icon-tile', html: Icons.svg(iconName, 'icon sm') }) : null,

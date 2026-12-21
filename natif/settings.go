@@ -35,9 +35,9 @@ func settingsDefaults() map[string]any {
 		"crosshair":       crosshair,
 		"hud": map[string]any{
 			"pingHost": "1.1.1.1",
-			"perf":     map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "scale": 1.0, "opacity": 0.86, "layout": "ligne", "metrics": map[string]any{"cpu": true, "gpu": true, "ram": true, "ping": true, "download": true, "graph": false}},
-			"music":    map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "scale": 1.0, "opacity": 0.86, "lyrics": true},
-			"keys":     map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "scale": 1.0, "opacity": 0.86, "mode": "clavier", "keys": []any{"KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "Space", "Mouse0", "Mouse2"}, "style": "auto", "capture": false},
+			"perf":     map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "anchor": "auto", "scale": 1.0, "opacity": 0.86, "layout": "ligne", "metrics": map[string]any{"cpu": true, "gpu": true, "ram": true, "ping": true, "download": true, "graph": false}},
+			"music":    map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "anchor": "auto", "scale": 1.0, "opacity": 0.86, "lyrics": true},
+			"keys":     map[string]any{"enabled": false, "monitor": nil, "x": nil, "y": nil, "anchor": "auto", "scale": 1.0, "opacity": 0.86, "mode": "clavier", "keys": []any{"KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "Space", "Mouse0", "Mouse2"}, "style": "auto", "capture": false},
 		},
 		"games": map[string]any{"manual": []any{}, "hidden": []any{}, "config": map[string]any{}},
 		"boost": map[string]any{"choices": map[string]any{}, "autoOnGame": false, "restoreOnExit": true, "closed": []any{}, "gpuPrefs": map[string]any{}},
@@ -214,11 +214,15 @@ var colorRules = rules{
 
 var stretchRules = rules{{"width", intIn(1, 16384)}, {"height", intIn(1, 16384)}, {"scaling", oneOf(scalings)}}
 
+// Coin choisi dans la page quand le HUD n'a pas été glissé à la main (x, y vides).
+var hudAnchors = []string{"auto", "tl", "tc", "tr", "bl", "bc", "br"}
+
 func posRules(extra ...struct {
 	key  string
 	rule rule
 }) rules {
-	base := rules{{"enabled", isBool}, {"monitor", optional(isStr)}, {"x", optional(isFinite)}, {"y", optional(isFinite)}, {"scale", num(0.5, 2.5)}, {"opacity", num(0.2, 1)}}
+	base := rules{{"enabled", isBool}, {"monitor", optional(isStr)}, {"x", optional(isFinite)}, {"y", optional(isFinite)},
+		{"anchor", oneOf(hudAnchors)}, {"scale", num(0.5, 2.5)}, {"opacity", num(0.2, 1)}}
 	return append(base, extra...)
 }
 

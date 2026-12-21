@@ -14,6 +14,7 @@
 
   const cards = {};
   let editBtn;
+  let exclusive;
   let liveStats = null;
   let capture = null; // { kind:'replace'|'add', index, chip }
 
@@ -43,14 +44,28 @@
     return { box, widget };
   }
 
+  const ANCHORS = [
+    { value: 'auto', label: 'Par défaut' },
+    { value: 'tl', label: 'En haut à gauche' }, { value: 'tc', label: 'En haut au centre' }, { value: 'tr', label: 'En haut à droite' },
+    { value: 'bl', label: 'En bas à gauche' }, { value: 'bc', label: 'En bas au centre' }, { value: 'br', label: 'En bas à droite' },
+    { value: 'free', label: 'Glissé à la souris' },
+  ];
+
   function commonControls(kind) {
+    // Un coin choisi ici remplace la place glissée à la souris (x, y effacés).
+    const anchor = UI.select(ANCHORS, 'auto', (v) => { if (v !== 'free') saveHud(kind, { anchor: v, x: null, y: null }); });
+    const freeOption = anchor.querySelector('option[value="free"]');
     const opacity = UI.slider({ name: 'Opacité du fond', min: 0.2, max: 1, step: 0.02, value: 0.86, format: (v) => `${Math.round(v * 100)} %`, onInput: throttle((v) => saveHud(kind, { opacity: v }), 80) });
     const scale = UI.slider({ name: 'Taille', min: 0.5, max: 2.5, step: 0.05, value: 1, format: (v) => `${Math.round(v * 100)} %`, onInput: throttle((v) => saveHud(kind, { scale: v }), 80) });
     const monitorWrap = h('div', { class: 'grow', style: { display: 'flex', justifyContent: 'flex-end' } });
     let monitorKey = '';
     return {
-      el: h('div', {}, opacity, scale, UI.row('Écran', null, monitorWrap)),
+      el: h('div', {}, opacity, scale, UI.row('Écran', null, monitorWrap),
+        UI.row('Position', 'Ou glisse-le avec Ctrl + Alt + E', anchor)),
       update(cfg) {
+        const free = cfg.x != null && cfg.y != null;
+        freeOption.hidden = !free;
+        anchor.set(free ? 'free' : cfg.anchor ?? 'auto');
         opacity.set(cfg.opacity);
         scale.set(cfg.scale);
         const key = App.state.monitors.map((m) => m.id).join('|');
@@ -247,7 +262,8 @@
 
   function build(root) {
     editBtn = UI.button('Déplacer les HUD', { iconName: 'move', onClick: () => call('hudEdit', !App.state.hudEditing) });
-    root.append(UI.head('HUD', 'Tes infos par-dessus le jeu. Les clics passent au travers.', editBtn),
+    exclusive = UI.exclusiveBanner();
+    root.append(UI.head('HUD', 'Tes infos par-dessus le jeu. Les clics passent au travers.', editBtn), exclusive.el,
       h('div', { class: 'grid even hud-grid' },
         card('perf', 'Performance', 'cpu', 'CPU, GPU, RAM, ping, débit', Widgets.perf, perfOptions()),
         card('music', 'Musique', 'music', 'Titre, pochette et paroles', Widgets.music, musicOptions()),
@@ -273,6 +289,7 @@
         if (cfg.mode === 'clavier') c.widget.input({ mode: 'clavier', down: hud.keys.keys.slice(0, 1) });
       }
     }
+    exclusive.update(state);
     editBtn.classList.toggle('soft', state.hudEditing);
     editBtn.querySelector('span').textContent = state.hudEditing ? 'Terminer le placement' : 'Déplacer les HUD';
   }

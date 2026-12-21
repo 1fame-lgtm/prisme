@@ -49,6 +49,10 @@ func newApp(userData string) *App {
 			fmt.Fprintln(os.Stderr, "thème :", err)
 		}
 	}
+	// --smoke-exclusive "Rocket League" : les pages comme si ce jeu était en plein écran exclusif.
+	if name := argValue("--smoke-exclusive"); smokeMode && name != "" {
+		a.exclusiveGame = name
+	}
 	if raw := argValue("--smoke-set"); smokeMode && raw != "" {
 		var patch map[string]any
 		err := json.Unmarshal([]byte(raw), &patch)

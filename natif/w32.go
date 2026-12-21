@@ -57,6 +57,8 @@ var (
 	pGetWindowThreadProcessId      = user32.NewProc("GetWindowThreadProcessId")
 	pEnumWindows                   = user32.NewProc("EnumWindows")
 	pGetWindowTextLengthW          = user32.NewProc("GetWindowTextLengthW")
+	pGetWindowTextW                = user32.NewProc("GetWindowTextW")
+	pSHQueryUserNotificationState  = shell32.NewProc("SHQueryUserNotificationState")
 	pGetAsyncKeyState              = user32.NewProc("GetAsyncKeyState")
 	pSystemParametersInfoW         = user32.NewProc("SystemParametersInfoW")
 	pMonitorFromWindow             = user32.NewProc("MonitorFromWindow")

@@ -24,6 +24,7 @@
 
   let c = null;
   let head;
+  let exclusive;
   let master;
   let onlyGame;
   let monitorSel;
@@ -177,7 +178,8 @@
       UI.row('Seulement quand un jeu est devant', 'Le viseur disparaît sur le bureau (jeux de la page Jeux).', onlyGame),
       h('p', { class: 'note', text: 'Le viseur est une fenêtre à part posée par-dessus : il ne touche à aucun fichier du jeu. Il s\'affiche dans les jeux en plein écran fenêtré. Vérifie quand même les règles de chaque jeu en compétition.' }));
 
-    root.append(head, h('div', { class: 'grid' },
+    exclusive = UI.exclusiveBanner();
+    root.append(head, exclusive.el, h('div', { class: 'grid' },
       h('div', { class: 'stack' }, previewCard, stylesCard, shareCard),
       h('div', { class: 'stack' }, tuneCard)));
     new ResizeObserver(() => paint()).observe(previewCard);
@@ -185,6 +187,7 @@
 
   let monitorKey = '';
   function update(state) {
+    exclusive.update(state);
     const s = state.settings.crosshair;
     master.set(s.enabled);
     onlyGame.set(s.onlyInGame);
